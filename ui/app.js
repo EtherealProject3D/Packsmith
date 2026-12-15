@@ -1,0 +1,779 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const paths={
+ cube:'M12 2 22 7.5V17L12 22 2 17V7.5ZM2 7.5 12 13 22 7.5M12 13V22',
+ grid:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+ image:'M3 3H21V21H3ZM3 16L9 10 14 15 17 12 21 16M16 7h.5v.5H16Z',
+ folder:'M2 6Q2 4 4 4H9L11 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM2 10H22',
+ down:'M6 9 12 15 18 9',plus:'M4 12H20M12 4V20',minus:'M4 12H20',
+ export:'M4 14V20H20V14M12 15V3M7 8L12 3 17 8',import:'M4 14V20H20V14M12 3V15M7 10L12 15 17 10',
+ search:'M18 10.5A7.5 7.5 0 1 1 3 10.5 7.5 7.5 0 0 1 18 10.5ZM16 16 21 21',
+ expand:'M3 9V3H9M15 3H21V9M3 15V21H9M15 21H21V15',
+ star:'M12 2 15 8.5 22 9.3 17 14.3 18.3 21.5 12 18.2 5.7 21.5 7 14.3 2 9.3 9 8.5Z',
+ items:'M3 9 8 3H16L21 9 12 21ZM3 9H21M8 3L9 9 12 21 15 9 16 3',
+ mobs:'M6 9Q2 5 6 3L10 6H14L18 3Q22 5 18 9V16Q18 21 12 21T6 16ZM9 12V13M15 12V13M10 17H14',
+ armor:'M8 3 3 6 1 12 6 14V21H18V14L23 12 21 6 16 3Q12 10 8 3Z',
+ ui:'M2 4H22V20H2ZM2 9H22M9 9V20',
+ sun:'M17 12A5 5 0 1 1 7 12 5 5 0 1 1 17 12M12 1V3M12 21V23M1 12H3M21 12H23M4 4 6 6M18 18 20 20M4 20 6 18M18 6 20 4',
+ effect:'M9 3Q9 11 2 12 9 13 9 21 10 13 17 12 10 11 9 3ZM18 2V8M15 5H21M19 16V20M17 18H21',
+ mods:'M3 4H9A3 3 0 1 1 15 4H21V10A3 3 0 1 0 21 16V21H15A3 3 0 1 0 9 21H3V16A3 3 0 1 0 3 10Z',
+ more:'M4 12h1M11.5 12h1M19 12h1',check:'M4 12 9 17 20 6',x:'M5 5 19 19M5 19 19 5',
+ edit:'M4 16 16 4 20 8 8 20 3 21ZM13 7 17 11',layers:'M2 7 12 2 22 7 12 12ZM2 12 12 17 22 12M2 17 12 22 22 17'
+};
+const icon=i=>'<i><svg viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg></i>';
+document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i));
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const human=s=>s.replaceAll('_',' ').replace(/\b\w/g,a=>a.toUpperCase());
+const num=n=>n.toLocaleString('en-US');
+const modal=$('modal');
+let pack,cat,tab='Blocks',group='All',mod='',active,items=[],lib=new Map(),selection=new Set(),epoch=0,busy=false;
+let mode='2D',tile=3,zoom=1,compare=false,rotX=-23,rotY=-35,cardSize=146,timer,previewId=0,anchor=0;
+const tabs={'All':'grid','Blocks':'cube','Items':'items','Mobs':'mobs','Armor':'armor','UI & HUD':'ui','Environment':'sun','Effects':'effect','Paintings':'image','More':'more','Mods':'mods','My pack':'layers'};
+const featured=('block/diamond_ore block/oak_planks block/moss_block block/bricks block/amethyst_block block/bookshelf block/crafting_table_top block/stone_bricks block/melon_side block/gold_block block/cherry_leaves block/oxidized_copper block/glowstone block/grass_block_side block/lapis_block block/cobblestone block/carved_pumpkin block/dirt block/diamond_block block/birch_log block/bamboo_planks block/redstone_ore block/emerald_block block/sand block/bee_nest_front block/obsidian block/azalea_leaves block/iron_ore block/sea_lantern block/hay_block_side entity/zombie/zombie entity/skeleton/skeleton entity/player/wide/alex item/apple item/diamond item/golden_carrot item/ender_pearl item/book item/emerald item/bucket item/honey_bottle gui/sprites/hud/heart/full gui/sprites/hud/food_full gui/sprites/hud/armor_full gui/sprites/hud/crosshair gui/sprites/hud/hotbar gui/sprites/widget/button gui/container/inventory gui/container/crafting_table gui/sprites/hud/experience_bar_progress gui/sprites/hud/air gui/sprites/widget/checkbox_selected').split(' ');
+function classify(t){
+ const bits=t.k.split('/');t.ns=bits[1];t.path=bits.slice(3).join('/');t.type=bits[3];
+ t.name=human(bits.at(-1).slice(0,-4));if(t.path.includes('/heart/'))t.name='Heart '+t.name;
+ t.search=(t.ns+' '+t.path+' '+t.name).toLowerCase().replace(/[_/]/g,' ');
+ t.rank=featured.indexOf(t.path.slice(0,-4));if(t.rank<0)t.rank=999;
+ const armor=/^entity\/(equipment|armor)|^trims\/|^models\/armor|^item\/.*(boots|chestplate|helmet|leggings)/.test(t.path);
+ t.section=armor?'Armor':({block:'Blocks',item:'Items',entity:'Mobs',gui:'UI & HUD',environment:'Environment',particle:'Effects',mob_effect:'Effects',effect:'Effects',painting:'Paintings'})[t.type]||'More';
+ t.mod=t.ns!=='minecraft'||t.modded;
+ t.group=human(t.type);
+ if(t.type==='block'){
+  const rules={Ores:/_ore|ancient_debris/,Wood:/planks|log|wood|shelf|door|sign|sapling|barrel|bamboo/,Plants:/leaves|grass|moss|flower|tulip|vine|fern|crop|_stage|bush|mushroom|petal|azalea|cactus|roots/,Stone:/stone|andesite|diorite|granite|slate|basalt|tuff|calcite/,Redstone:/piston|redstone|observer|repeater|rail|hopper|daylight|lever/,Glass:/glass|pane/,Decor:/brick|wool|terracotta|concrete|glazed|carpet/};
+  t.group=Object.keys(rules).find(n=>rules[n].test(t.path))||'Other';
+ }else if(t.type==='gui'){
+  const g=bits[4]==='sprites'?bits[5]:bits[4];
+  t.group=({hud:'HUD',container:'Containers',widget:'Buttons',icon:'Icons',title:'Title',recipe_book:'Recipes',advancements:'Advancements'})[g]||'Other';
+ }else if(t.section==='Items'){
+  const rules={Tools:/axe|shovel|hoe|fishing|shears|compass|clock|rod|brush/,Food:/apple|carrot|pork|beef|chicken|bread|cake|fish|cod|potato|berry|berries|melon|cookie|stew|honey|salmon/,Materials:/ingot|nugget|raw|diamond|emerald|dust|coal|quartz|leather/,Books:/book|paper|map/,Potions:/potion|bottle/};
+  t.group=Object.keys(rules).find(n=>rules[n].test(t.path))||'Other';
+ }else if(t.section==='Mobs'){
+  const kind=bits[4];
+  const misc='armorstand banner beacon bell boat chest chest_boat conduit cushion decorated_pot enchantment end_crystal end_portal experience fishing lead_knot minecart projectiles shield trident'.split(' ');
+  if(misc.includes(kind)){t.section='More';t.group='Entities'}
+  else{
+   const families={Bosses:'wither enderdragon',Villagers:'villager wandering_trader zombie_villager',Players:'player',Aquatic:'dolphin fish squid axolotl guardian nautilus tadpole turtle',Hostile:'skeleton slime spider blaze breeze creaking creeper enderman endermite ghast hoglin illager phantom piglin shulker silverfish sulfur_cube warden witch zombie'};
+   t.group=Object.keys(families).find(g=>families[g].split(' ').includes(kind))||'Animals & allies';
+  }
+ }
+ return t;
+}
+async function rpc(op,body={}){
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,project:pack?.id,...body})});
+ if(!r.ok)throw Error(await r.text());return r.json();
+}
+function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3400)}
+async function wait(label,fn){
+ if(busy)return;busy=true;$('busy').hidden=false;$('busy').lastElementChild.textContent=label;
+ try{return await fn()}catch(e){failure(e)}finally{busy=false;$('busy').hidden=true}
+}
+function failure(e){
+ if(modal.open){$('error').textContent=e.message;return}
+ dialog('Something needs attention','<p class="error">'+esc(e.message)+'</p>');
+}
+window.onunhandledrejection=e=>failure(e.reason);
+// Keep lightweight view state here. The Rust worker owns each tab's pack files.
+const workspaces=new Map();
+function rememberView(){
+ if(!pack)return;
+ const entry=workspaces.get(pack.id);if(!entry)return;
+ entry.view={tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor,
+  query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex,placeholders:$('placeholders').checked,
+  active:active?.k,selected:[...selection].map(t=>t.k),scroll:$('viewport').scrollTop,
+  side:document.querySelector('aside').scrollTop,prep:$('method')?.value,res:$('res')?.value};
+}
+function renderProjects(){
+ $('projects').innerHTML=[...workspaces].map(([id,p],i)=>
+  '<div class="projectTab '+(pack?.id===id?'active':'')+'" data-idx="'+i+'">'+
+  '<button role="tab" aria-selected="'+(pack?.id===id)+'" class="tabName" title="'+esc(p.folder)+'">'+
+  icon('folder')+'<span class="cut">'+esc(p.name)+'</span><span class="tabRes">'+p.res+'×</span></button>'+
+  '<button class="closeTab" aria-label="Close '+esc(p.name)+'" title="Close tab">'+icon('x')+'</button></div>'
+ ).join('');
+ $('projects').querySelector('.active')?.scrollIntoView({inline:'nearest',block:'nearest'});
+}
+function clearProject(){
+ pack=null;active=null;items=[];lib.clear();selection.clear();modelCache.clear();previewId++;
+ clearInterval(frameTimer);epoch++;document.body.classList.remove('expanded');document.body.classList.add('noProject');
+ $('packName').textContent='Projects';$('welcome').hidden=false;$('grid').replaceChildren();$('art').replaceChildren();$('info').replaceChildren();
+ $('footerMsg').textContent='No open projects';$('saved').textContent='';renderProjects();
+}
+async function projectAction(id,close=false){
+ if(busy||modal.open||!workspaces.has(id)||(!close&&pack?.id===id))return;
+ const ids=[...workspaces.keys()],idx=ids.indexOf(id);
+ const next=pack?.id===id?ids[idx+1]||ids[idx-1]:pack?.id;
+ await wait(close?'Closing project…':'Switching project…',async()=>{
+  const data=await rpc(close?'closeTab':'switchTab',close?{close:id,to:next}:{to:id});
+  if(close)workspaces.delete(id);
+  if(!data)clearProject();
+  else if(pack.id===data.id)renderProjects();
+  else load(data);
+ });
+}
+$('projects').onclick=e=>{
+ const row=e.target.closest('.projectTab');if(!row)return;
+ projectAction([...workspaces.keys()][+row.dataset.idx],!!e.target.closest('.closeTab'));
+};
+$('projects').onwheel=e=>{e.preventDefault();$('projects').scrollLeft+=e.deltaY};
+$('addTab').onclick=$('welcomeOpen').onclick=()=>$('project').click();
+function load(p){
+ if(!p)return;
+ rememberView();
+ const view=workspaces.get(p.id)?.view;
+ workspaces.set(p.id,{name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
+ document.body.classList.remove('noProject');$('welcome').hidden=true;
+ document.body.classList.remove('expanded');modelCache.clear();pack=p;epoch++;lib=new Map(pack.items.map(t=>[t.k,classify(t)]));modal.close();
+ renderProjects();
+ $('packName').textContent=p.name;$('settings').textContent='Java '+p.version.id+'   ·   '+p.resolution+'×';
+ $('openLive').hidden=!p.live||!!p.archive;
+ $('saveArchive').hidden=!p.archive;
+ $('export').classList.toggle('primary',!p.live);
+ $('openLive').title=p.folder;
+ if(view){
+  ({tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor}=view);
+  $('search').value=view.query;$('filter').value=view.status;$('sort').selectedIndex=view.sort;
+  $('placeholders').checked=view.placeholders;
+  active=lib.get(view.active);selection=new Set(view.selected.map(k=>lib.get(k)).filter(Boolean));
+  selectedTab(false);
+  $('viewport').scrollTop=view.scroll;draw(true);
+  document.querySelector('aside').scrollTop=view.side;
+  if($('method')&&view.prep){$('method').value=method=view.prep;$('res').value=view.res;target=+view.res}
+ }else{
+  $('placeholders').checked=p.items.some(t=>t.pruned);
+  tab=$('placeholders').checked||p.items.some(t=>t.imported)?'My pack':'Blocks';mode='2D';tile=3;rotX=-23;rotY=-35;cardSize=146;clearFilters();
+  document.querySelector('aside').scrollTop=0;
+ }
+ if(!view&&p.warnings.length)dialog('Library notes','<p class="error">'+esc(p.warnings.join('\n'))+'</p>');
+}
+function clearFilters(sort=0){
+ group='All';mod='';$('search').value='';$('filter').value='';$('sort').selectedIndex=sort;selectedTab();
+}
+function updateFooter(){
+ const n=pack.items.filter(t=>t.included).length,c=pack.items.filter(t=>t.included&&t.done).length;
+ const removed=pack.items.filter(t=>t.pruned).length;
+ $('restoreGroup').hidden=!removed;$('restoreGroup').textContent='Restore removed ('+num(removed)+')';
+ $('prune').disabled=n===c;
+ $('footerMsg').textContent=num(pack.items.length)+' textures  ·  '+(pack.mods?pack.mods.split('\\').at(-2):'Vanilla')+'  ·  Java '+pack.version.id;
+ $('progress').innerHTML=icon('layers')+num(n)+' in pack &nbsp; · &nbsp; '+num(c)+' completed';
+ $('saved').textContent=pack.archive?'ZIP working copy':pack.live?'Live folder':'Local project';
+ $('saved').title=pack.archive||pack.folder;
+}
+function selectedTab(reset=true){
+ $('packTools').hidden=tab!=='My pack';
+ $('tabs').innerHTML=Object.entries(tabs).map(([k,i])=>'<button class="'+(tab===k?'active':'')+'" data-tab="'+k+'">'+icon(i)+k+'</button>').join('');
+ $('category').textContent=tab==='All'?'All textures':tab;
+ $('tabs').querySelector('.active').scrollIntoView({inline:'nearest',block:'nearest'});
+ updateFooter();filter(reset);
+}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab;clearFilters()}};
+for(const el of [$('tabs'),$('groups')])el.onwheel=e=>{if(el.scrollWidth>el.clientWidth){e.preventDefault();el.scrollLeft+=e.deltaY}};
+const options=(a,current)=>a.map(x=>'<option '+(x===current?'selected':'')+'>'+esc(x)+'</option>').join('');
+function showSlots(){
+ return ['unused','pruned'].includes($('filter').value)||(tab==='My pack'&&$('placeholders').checked);
+}
+function matchesStatus(t,f){
+ if(f==='unused')return !t.included;
+ if(f==='unfinished')return t.included&&!t.done;
+ return !f||t[f];
+}
+function compareTextures(a,b,sort){
+ let order=0;
+ if(sort===0)order=a.rank-b.rank;
+ if(sort===3)order=b.rev-a.rev;
+ if(sort===4||sort===5){
+  order=Number(b.included)-Number(a.included)||(sort===4?1:-1)*(Number(b.done)-Number(a.done));
+ }
+ return order||(sort===2?-1:1)*a.name.localeCompare(b.name);
+}
+function filter(reset){
+ if(!pack)return;
+ const slots=showSlots();
+ let subset=pack.items.filter(t=>tab==='All'||(tab==='My pack'?t.included||slots:tab==='Mods'?t.mod:!t.mod&&t.section===tab));
+ let extra='';
+ if(tab==='Mods'){
+  const names=[...new Set(subset.map(t=>t.ns))].sort();
+  extra='<select id="mod"><option value="">All mods ('+names.length+')</option>'+options(names,mod)+'</select>';
+  if(mod)subset=subset.filter(t=>t.ns===mod);
+ }
+ const sub=t=>['All','Mods','My pack'].includes(tab)?t.section:t.group;
+ const groups=['All',...new Set(subset.map(sub))];
+ if(!groups.includes(group))group='All';
+ $('groups').innerHTML=extra+(groups.length>2?groups.map(g=>'<button class="'+(g===group?'active':'')+'">'+esc(g)+'</button>').join(''):'');
+ if($('mod'))$('mod').onchange=e=>{mod=e.target.value;group='All';filter(true)};
+ let q=$('search').value.toLowerCase().replace(/[_/]/g,' ').trim().split(/ +/);
+ const f=$('filter').value,sort=$('sort').selectedIndex;
+ items=subset.filter(t=>(group==='All'||sub(t)===group)&&q.every(s=>t.search.includes(s))&&matchesStatus(t,f));
+ items.sort((a,b)=>compareTextures(a,b,sort));
+ $('count').textContent=num(items.length);
+ if(reset||!items.includes(active)){selection.clear();active=items[0];anchor=0;if(active)selection.add(active);$('viewport').scrollTop=0;zoom=1;compare=false}
+ const visible=new Set(items);selection=new Set([...selection].filter(t=>visible.has(t)));
+ anchor=Math.max(0,items.indexOf(active));
+ draw(true);preview();
+}
+$('groups').onclick=e=>{if(e.target.tagName==='BUTTON'){group=e.target.textContent;filter(true)}};
+$('search').oninput=$('sort').onchange=()=>filter(true);
+$('filter').onchange=()=>{
+ if(tab==='My pack'&&['unused','pruned'].includes($('filter').value))$('placeholders').checked=true;
+ filter(true);
+};
+$('placeholders').onchange=()=>{
+ if(['unused','pruned'].includes($('filter').value))$('filter').value='';
+ filter(true);
+};
+$('size').onclick=()=>{cardSize=cardSize===146?178:cardSize===178?110:146;draw(true)};
+const url=(t,kind='img')=>'/'+kind+'?'+encodeURIComponent(t.k)+'&'+epoch+'-'+t.rev+'&'+encodeURIComponent(pack.id);
+let cols=5,rowHeight=160,drawKey='';
+function sourceLabel(t){return t.canVanilla?'Load vanilla':'Load mod texture'}
+function sourceAction(t){return t.canVanilla?'loadVanilla':'loadMod'}
+function placeholder(t){
+ if(!t.canVanilla&&!t.canMod)return '<div class="slot">'+icon('image')+'</div>';
+ const label=sourceLabel(t)+' · '+t.name+' at '+pack.resolution+'×';
+ return '<div class="slot"><button class="loadSlot" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon('plus')+'<span>'+sourceLabel(t)+'</span></button></div>';
+}
+function draw(force=false){
+ const box=$('viewport'),grid=$('grid'),w=grid.clientWidth,gap=13;
+ cols=Math.max(1,Math.floor((w+gap)/(cardSize+gap)));const width=(w+gap)/cols-gap;
+ const art=Math.min(cardSize-48,Math.floor(width*.62));rowHeight=art+81;
+ const start=Math.max(0,Math.floor(box.scrollTop/rowHeight)-1)*cols,end=Math.min(items.length,start+(Math.ceil(box.clientHeight/rowHeight)+3)*cols);
+ const signature=[w,start,end,rowHeight].join(',');
+ if(force!==true&&drawKey===signature)return;drawKey=signature;
+ grid.style.height=Math.ceil(items.length/cols)*rowHeight+'px';grid.style.setProperty('--art',art+'px');
+ let html='';const slots=showSlots();
+ for(let i=start;i<end;i++){
+  const t=items[i],slot=slots&&!t.included;
+  const state=slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
+  html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
+  (slot?placeholder(t):'<img draggable="false" src="'+esc(url(t,'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
+  '<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>'+
+  (state?'<span class="status '+(slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
+ }
+ grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='My pack'?'No textures in this view':tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Try another filter or prepare a PNG from the library.')+'</p><button id="browseAll">Browse all textures</button></div>';
+ if($('browseAll'))$('browseAll').onclick=()=>{tab='All';clearFilters()};
+}
+$('viewport').onscroll=draw;new ResizeObserver(()=>draw()).observe($('viewport'));
+function choose(i,ctrl,shift){
+ const t=items[i];if(!t)return;
+ if(shift)selection=new Set(items.slice(Math.min(anchor,i),Math.max(anchor,i)+1));
+ else if(ctrl){if(selection.has(t)&&selection.size>1)selection.delete(t);else selection.add(t);anchor=i}
+ else{selection=new Set([t]);anchor=i}
+ active=selection.has(t)?t:[...selection][0];zoom=1;compare=false;
+ $('info').parentElement.scrollTop=0;document.querySelectorAll('.card').forEach(c=>c.classList.toggle('sel',selection.has(items[+c.dataset.index])));
+ preview();
+}
+$('grid').onclick=e=>{
+ const card=e.target.closest('.card');if(!card)return;const i=+card.dataset.index;
+ if(e.target.closest('.star'))return change('favorite',[items[i]]);
+ choose(i,e.ctrlKey,e.shiftKey);
+ if(!e.ctrlKey&&!e.shiftKey&&e.target.closest('.loadSlot'))return change(sourceAction(items[i]),[items[i]]);
+};
+document.onkeydown=e=>{
+ if(modal.open||busy||!pack)return;
+ if(e.ctrlKey&&e.key==='Tab'){
+  e.preventDefault();const ids=[...workspaces.keys()];
+  projectAction(ids[(ids.indexOf(pack.id)+(e.shiftKey?-1:1)+ids.length)%ids.length]);return;
+ }
+ if(e.ctrlKey&&e.key.toLowerCase()==='w'){e.preventDefault();projectAction(pack.id,true);return}
+ if(e.key==='Escape'){if(document.body.classList.contains('expanded'))expand();else if($('search').value){$('search').value='';filter(true)}return}
+ if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+ if(e.key==='/'){e.preventDefault();$('search').focus()}
+ if(e.ctrlKey&&e.key==='a'&&items.length){e.preventDefault();selection=new Set(items);draw(true);preview()}
+ const d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
+ if(d){e.preventDefault();const i=items.indexOf(active)+d;if(!items[i])return;choose(i,false,e.shiftKey);let y=Math.floor(i/cols)*rowHeight,box=$('viewport');if(y<box.scrollTop)box.scrollTop=y;else if(y+rowHeight>box.scrollTop+box.clientHeight)box.scrollTop=y+rowHeight-box.clientHeight}
+};
+const resolutions=[16,32,64,128,256,512];
+const resolution=r=>resolutions.map(n=>'<option value="'+n+'" '+(n===r?'selected':'')+'>'+n+'×</option>').join('');
+const btn=(id,text,cls='',sym='')=>'<button type="button" class="'+cls+'" id="'+id+'">'+(sym?icon(sym):'')+text+'</button>';
+let frameTimer,dimensions,method='pixel',target=16;
+function expand(){document.body.classList.toggle('expanded');preview()}
+$('expand').onclick=expand;
+$('modes').onclick=e=>{const b=e.target.closest('button');if(b&&active){mode=b.dataset.mode;zoom=1;preview()}};
+function preview(){
+ const id=++previewId,t=active;clearInterval(frameTimer);
+ $('art').replaceChildren();$('info').replaceChildren();$('previewTools').replaceChildren();
+ $('stage').className=mode==='3D'?'model':'';$('art').style.transform='';
+ for(const b of $('modes').children)b.classList.toggle('active',b.dataset.mode===mode);
+ if(!t){$('art').textContent='Select a texture';return}
+ const multi=selection.size>1;
+ const pending=[...selection].filter(x=>x.included&&!x.done);
+ const prepare=[...selection].filter(x=>!x.included||!x.rev);
+ const needsSettings=multi?prepare.some(x=>!x.rev&&!x.pruned&&!x.excluded):!t.rev&&!t.excluded&&!t.pruned;
+ const saved=t.excluded||t.pruned;
+ target=pack.resolution;method=pack.blank?'blank':t.imported?'original':'pixel';
+ $('info').innerHTML='<h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
+ (!multi&&!t.included?'<div class="slotNote">'+(saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
+ (!multi&&(t.canVanilla||t.canMod)?btn(sourceAction(t),sourceLabel(t)+' · '+pack.resolution+'×','full vanillaButton','plus'):'')+
+ '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
+ (needsSettings?'<div class="data"><span>Resolution</span><select id="res">'+resolution(target)+'</select></div>'+
+ '<div class="data"><span>Preparation</span><select id="method"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option><option value="blank">Blank canvas</option><option value="original">Original size</option></select></div><div id="output" class="sub"></div>':'')+
+ (multi?(pending.length?btn('markDone','Mark '+num(pending.length)+' done','primary full','check'):'')+
+  (prepare.length?btn('prepare',(needsSettings?'Prepare ':'Reinclude ')+num(prepare.length)+' PNGs',pending.length?'full':'primary full','plus'):''):
+  (saved?btn(t.pruned?'recover':'prepare','Reinclude saved PNG','primary full','plus'):t.rev?btn('openEditor','Open PNG in editor','primary full','edit')+btn('folder','Show PNG in folder','full','folder'):
+   '<div class="row prepareRow">'+btn('prepare','Prepare PNG','primary','plus')+btn('prepareOpen','Prepare &amp; open','','edit')+'</div>')+
+  '<div class="data editorChoice"><span>Default editor</span>'+btn('editorChoice','<span class="cut">'+esc(cat.editor.label)+'</span>'+icon('down'),'bare')+'</div>')+
+ '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace PNG','','import'))+
+ (t.included&&!multi?btn('done',t.done?'Reopen':'Mark done','','check'):btn('favorite',t.fav?'Unfavorite':'Favorite','','star'))+'</div>'+
+ '<div class="row small">'+(t.rev&&!multi?btn('resize','Resize','bare')+btn('restore','Restore','bare')+btn('undo','Undo','bare'):'')+
+ ([...selection].some(x=>x.included)?btn('remove','Exclude','bare'):'')+
+ (t.rev&&!t.included&&!saved&&!multi?btn('prepare','Reinclude','bare'):'')+'</div>'+
+ (!multi&&t.beforeSource?btn('restoreSaved','Restore saved PNG','full','image'):'')+
+ '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'This PNG is stored outside the pack. Reinclude it to restore your edits.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):pack.blank?'The preview shows the source for reference. Blank canvas creates a transparent PNG at your chosen scale.':'Prepare a working copy for your editor. The source stays untouched.')+'</p>';
+ if($('method')){
+  $('method').value=method;
+  $('method').onchange=e=>{method=e.target.value;output()};
+  $('res').onchange=e=>{target=+e.target.value;if(method==='original'){$('method').value=method='pixel'}output()};
+ }
+ dimensions=null;
+ function output(){
+  if(!dimensions||!$('output')||multi)return;
+  const [w,h]=dimensions;const out=(t.base||w)*target/16;
+  $('output').textContent='Output  '+(method==='original'?w:out)+' × '+(method==='original'?h:Math.ceil(h*out/w))+' px';
+ }
+ const img=new Image();img.draggable=false;
+ img.onload=()=>{
+  if(id!==previewId)return;
+  const factor=compare?1:t.scale||1;
+  dimensions=[img.naturalWidth*factor,img.naturalHeight*factor];
+  if(!multi)$('dims').textContent=dimensions.join(' × ')+' px';output();
+  render(t,img,id);
+ };
+ img.onerror=()=>{if(id===previewId)$('art').textContent='PNG unavailable'};
+ img.src=url(t,compare?'original':'img');
+}
+function transform(){
+ const el=$('art');el.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';
+ const o=el.querySelector('.object');
+ if(o)o.style.transform='rotateX('+rotX+'deg) rotateY('+rotY+'deg)';
+ if($('zoom'))$('zoom').textContent=Math.round(zoom*100)+'%';
+}
+let panX=0,panY=0,drag;
+$('stage').onpointerdown=e=>{drag=[e.clientX,e.clientY];$('stage').setPointerCapture(e.pointerId)};
+$('stage').onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];
+ if(mode==='3D'){rotX-=dy*.6;rotY+=dx*.6}else{panX+=dx;panY+=dy}transform()};
+$('stage').onlostpointercapture=()=>drag=null;
+function zoomBy(n){zoom=Math.min(10,Math.max(.25,zoom*n));transform()}
+$('stage').onwheel=e=>{e.preventDefault();zoomBy(e.deltaY>0?.8:1.25)};
+function render(t,img,id){
+ let art=$('art'),tools=$('previewTools');panX=panY=0;
+ tools.innerHTML=(mode==='Tile'?[2,3,5,8].map(n=>btn('tile'+n,n+'×'+n,'bare '+(tile===n?'active':''))).join(''):
+ btn('less','−','bare')+btn('zoom','100%','bare')+btn('plusZoom','+','bare'))+
+ (t.rev?'<div class="space"></div>'+btn('original',compare?'Working':'Original','bare'):'');
+ if($('original'))$('original').onclick=()=>{compare=!compare;preview()};
+ if(mode==='Tile'){
+  for(const n of [2,3,5,8])$('tile'+n).onclick=()=>{tile=n;zoom=1;preview()};
+ }else{
+  $('less').onclick=()=>zoomBy(.8);$('plusZoom').onclick=()=>zoomBy(1.25);
+  $('zoom').onclick=()=>{zoom=1;panX=panY=0;rotX=-23;rotY=-35;transform()};
+ }
+ if(mode==='2D'&&t.path.startsWith('gui/sprites/hud/')){
+  tools.insertAdjacentHTML('afterbegin',btn('hud','HUD layout','bare'));
+  $('hud').onclick=()=>{clearInterval(frameTimer);if($('hud').classList.toggle('active'))hudPreview(t);else preview()};
+ }
+ const animated=t.animated&&img.naturalHeight>img.naturalWidth&&img.naturalHeight%img.naturalWidth===0;
+ let display=img;
+ if(animated){
+  const c=document.createElement('canvas');c.width=c.height=img.naturalWidth;
+  let n=0;const step=()=>{const ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(img,0,(n++%(img.naturalHeight/c.width))*c.width,c.width,c.width,0,0,c.width,c.width)};
+  step();display=new Image();display.src=c.toDataURL();
+  if(mode==='2D')frameTimer=setInterval(()=>{step();display.src=c.toDataURL()},120);
+ }
+ if(mode==='3D')model(t,display,id);
+ else if(mode==='Tile'){
+  const tiles=document.createElement('div');tiles.className='tiles';
+  const aspect=animated?1:img.naturalWidth/img.naturalHeight;
+  const s=Math.max(1,Math.floor(.95*Math.min(art.clientWidth,art.clientHeight*aspect)/tile));
+  tiles.style.gridTemplateColumns='repeat('+tile+','+s+'px)';tiles.style.gridAutoRows=Math.max(1,Math.round(s/aspect))+'px';
+  for(let i=0;i<tile*tile;i++)tiles.append(display.cloneNode());art.append(tiles);
+  tools.insertAdjacentHTML('beforeend',btn('floor','Floor','bare'));
+  $('floor').onclick=()=>{
+   const on=$('floor').classList.toggle('active');
+   tiles.style.transform=on?'perspective(600px) rotateX(56deg) rotateZ(-18deg) scale(1.16)':'';
+  };
+ }else art.append(display);
+ transform();
+}
+const modelCache=new Map();
+// Face coordinates in the standard Java entity UV layout, normalized to a 16-unit sprite.
+function mobParts(t){
+ const skeleton=/^entity\/skeleton\/(skeleton|wither_skeleton|stray|bogged)\.png$/.test(t.path);
+ const player=/^entity\/player\/wide\//.test(t.path);
+ const zombie=/^entity\/zombie\/(zombie|husk|drowned)\.png$/.test(t.path);
+ if(!(player||zombie||skeleton))return;
+ const parts=[],rows=skeleton?32:64,scale=.5;
+ function box(x,y,z,w,h,d,u,v){
+  const uv=(a,b,c,e)=>({uv:[a/4,b*16/rows,(a+c)/4,(b+e)*16/rows]});
+  const faces={west:uv(u,v+d,d,h),south:uv(u+d,v+d,w,h),east:uv(u+d+w,v+d,d,h),north:uv(u+2*d+w,v+d,w,h),up:uv(u+d,v,w,d),down:uv(u+d+w,v,w,d)};
+  parts.push({from:[8+(x-w/2)*scale,y*scale,8+(z-d/2)*scale],to:[8+(x+w/2)*scale,(y+h)*scale,8+(z+d/2)*scale],faces});
+ }
+ box(0,24,0,8,8,8,0,0);box(0,12,0,8,12,4,16,16);
+ const limb=skeleton?2:4;
+ box(-4-limb/2,12,0,limb,12,limb,40,16);box(4+limb/2,12,0,limb,12,limb,player?32:40,player?48:16);
+ box(-2,0,0,limb,12,limb,0,16);box(2,0,0,limb,12,limb,player?16:0,player?48:16);
+ return parts;
+}
+function hudPreview(t){
+ const canvas=document.createElement('canvas');canvas.width=182;canvas.height=60;
+ const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
+ const add=(k,x,y,w,h)=>{
+  const tex=lib.get('assets/minecraft/textures/gui/sprites/hud/'+k+'.png');if(!tex)return;
+  const i=new Image();i.onload=()=>ctx.drawImage(i,x,y,w,h);i.src=url(tex,compare?'original':'img');
+ };
+ add('hotbar',0,38,182,22);
+ for(let i=0;i<10;i++){
+  add('heart/full',i*8,14,9,9);add('food_full',173-i*8,14,9,9);add('armor_full',i*8,3,9,9);
+ }
+ add('experience_bar_progress',0,28,182,5);
+ $('art').replaceChildren(canvas);canvas.style.width='94%';
+}
+
+async function model(t,img,id){
+ const art=$('art'),unit=Math.min(art.clientWidth,art.clientHeight)*.62/16;
+ const mob=mobParts(t);
+ let textures={},parts=mob,actual=false;
+ const base=t.path.slice(0,-4),flat=t.type!=='block';
+ if(!flat){
+  for(const candidate of new Set([base,base.replace(/_(top|bottom|side|front|end|back|on)$/,'')])){
+   let ref=t.ns+':'+candidate;const chain=[];
+   for(let n=0;n<9&&ref;n++){
+    const [ns,name]=ref.includes(':')?ref.split(':'):['minecraft',ref];
+    const key='assets/'+ns+'/models/'+name+'.json';
+    if(!modelCache.has(epoch+key)){
+     const loaded=await rpc('model',{key});
+     if(id!==previewId)return;
+     modelCache.set(epoch+key,loaded);
+    }
+    const m=modelCache.get(epoch+key);if(!m)break;
+    chain.unshift(m);ref=typeof m.parent==='string'?m.parent:null;
+   }
+   for(const m of chain){Object.assign(textures,m.textures);if(Array.isArray(m.elements))parts=m.elements}
+   if(parts)break;
+  }
+ }
+ if(id!==previewId)return;
+ const dirs=['north','south','east','west','up','down'];
+ if(parts&&parts.length<=100&&parts.every(p=>p?.from?.length===3&&p?.to?.length===3&&p.faces)){actual=true}
+ else parts=[{from:[0,0,flat?7.6:0],to:[16,16,flat?8.4:16],faces:Object.fromEntries(dirs.map(d=>[d,{}]))}];
+ const object=document.createElement('div');object.className='object';art.append(object);
+ const tr=(x,y,z)=>'translate3d('+x*unit+'px,'+y*unit+'px,'+z*unit+'px)';
+ for(const p of parts){
+  const [x,y,z]=p.from.map(Number),[X,Y,Z]=p.to.map(Number);
+  const a=X-x,b=Y-y,c=Z-z,cx=(X+x)/2-8,cy=8-(Y+y)/2,cz=(Z+z)/2-8;
+  const faces={south:[cx,cy,Z-8,a,b,'',1],north:[cx,cy,z-8,a,b,'rotateY(180deg)',.82],east:[X-8,cy,cz,c,b,'rotateY(90deg)',.76],west:[x-8,cy,cz,c,b,'rotateY(-90deg)',.72],up:[cx,8-Y,cz,a,c,'rotateX(90deg)',1.12],down:[cx,8-y,cz,a,c,'rotateX(-90deg)',.6]};
+  for(const d of dirs){
+   const face=p.faces[d];if(!face)continue;
+   let [xx,yy,zz,w,h,r,light]=faces[d];if(!w||!h)continue;
+   let ref=String(face.texture||'');for(let i=0;i<8&&ref.startsWith('#');i++)ref=String(textures[ref.slice(1)]||'');
+   const [ns,name]=ref.includes(':')?ref.split(':'):['minecraft',ref];
+   const other=lib.get('assets/'+ns+'/textures/'+name+'.png');
+   const src=other&&other!==t?url(other):img.src;
+   const el=document.createElement('div');el.className='face';
+   el.style.width=w*unit+.2+'px';el.style.height=h*unit+.2+'px';
+   el.style.transform=tr(xx,yy,zz)+' translate(-50%,-50%) '+r+' rotate('+Number(face.rotation||0)+'deg)';
+   el.style.backgroundImage='url("'+src.replaceAll('"','%22')+'")';
+   el.style.backgroundSize='100% 100%';
+   if(Array.isArray(face.uv)){
+    const [u,v,U,V]=face.uv.map(Number);
+    el.style.backgroundSize=1600/Math.abs(U-u)+'% '+1600/Math.abs(V-v)+'%';
+    el.style.backgroundPosition=(-Math.min(u,U)*w*unit/Math.abs(U-u))+'px '+(-Math.min(v,V)*h*unit/Math.abs(V-v))+'px';
+   }
+   el.style.filter='brightness('+light+')';object.append(el);
+  }
+ }
+ const label=document.createElement('span');label.textContent=mob?'Mob base':actual?'Block model':flat?'Flat sample':'Cube sample';$('previewTools').prepend(label);
+ transform();
+}
+async function change(op,list=[...selection],openAfter=false){
+ if(!list.length)return;
+ const args={keys:list.map(t=>t.k),mode:method,res:target};
+ const cleanup=op==='prune'||op==='recover';
+ await wait(op==='prune'?'Saving unfinished textures outside the pack…':op==='recover'?'Restoring saved textures…':op==='loadVanilla'?'Loading vanilla texture…':'Updating working copies…',async()=>{
+  const result=await rpc(op,args);if(!result)return;
+  for(const t of result.changes)Object.assign(lib.get(t.k),t);
+  if(op==='prune'&&result.changes.length){
+   $('placeholders').checked=true;clearFilters(4);
+  }else{updateFooter();filter(false)}
+  if(result.errors.length)throw Error(num(result.changes.length)+' updated, '+num(result.errors.length)+' skipped.\n'+result.errors.slice(0,5).join('\n'));
+  if(openAfter)return rpc('openEditor',{key:args.keys[0]});
+  if(op==='loadVanilla'||op==='loadMod')return toast('Loaded '+list[0].name+' at '+pack.resolution+'×.'+(list[0].beforeSource?' Your saved PNG is still available.':''));
+  if(op==='restoreSaved')return toast('Saved PNG restored.');
+  if(cleanup)return toast(num(result.changes.length)+(op==='prune'?' moved to saved copies.':' restored to the pack.'));
+  if(op==='markDone')return toast(num(result.changes.length)+' marked complete.');
+  toast(({prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',remove:pack.live?'PNG stored outside the pack. Reinclude to restore it.':'Excluded from export. Working copies kept.',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
+ });
+}
+$('info').onclick=async e=>{
+ const op=e.target.closest('button')?.id;if(!op)return;
+ if(op==='editorChoice')return editorChoice();
+ if(op==='restoreSaved')return confirmAction('Restore saved PNG?','Replace the working PNG and its metadata with the saved copy. This discards changes made to this working PNG.',()=>change(op,[active]));
+ if(op==='markDone')return change(op,[...selection].filter(t=>t.included&&!t.done));
+ if(op==='remove'){
+  const list=[...selection].filter(t=>t.included);
+  if(!pack.live)return change('remove',list);
+  confirmAction('Exclude '+list.length+' texture'+(list.length===1?'':'s')+'?', 'Packsmith will move the selected PNGs and their metadata out of this pack. You can reinclude them from the library.',()=>change('remove',list));return;
+ }
+ if(op==='prepareOpen')return change('prepare',[active],true);
+ if(op==='openEditor')return rpc('openEditor',{key:active.k});
+ if(op==='folder')return rpc('folder',{key:selection.size===1?active.k:''});
+ if(op==='resize'){
+  dialog('Resize working PNG','<p>Resize your current artwork and keep one backup of the previous PNG.</p><label>Target resolution<select id="resizeTarget">'+resolution(pack.resolution)+'</select></label><label>Scaling method<select id="resizeMethod"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option></select></label>'+btn('scale','Resize PNG','primary full'));
+  $('scale').onclick=()=>{method=$('resizeMethod').value;target=+$('resizeTarget').value;modal.close();change('resize')};return;
+ }
+ if(['restore','replace','undo'].includes(op)&&active.rev){
+  confirmAction('Replace this working PNG?','Packsmith will keep one backup of the existing file. Unsaved changes in an external editor are separate.',()=>change(op));return;
+ }
+ if(op==='prepare'&&selection.size>1){
+  const list=[...selection].filter(x=>!x.included||!x.rev);
+  if(list.length>20)return confirmAction('Prepare '+num(list.length)+' textures?','Saved copies will be restored. Existing working PNGs will be kept.',()=>change(op,list));
+  return change(op,list);
+ }
+ change(op);
+};
+function dialog(title,content){
+ modal.classList.remove('wizard');
+ modal.innerHTML='<div class="row"><h2>'+esc(title)+'</h2><div class="space"></div>'+btn('close','', 'bare square','x')+'</div>'+content+'<div id="error" class="error"></div>';
+ $('close').onclick=()=>modal.close();
+ if(!modal.open)modal.showModal();
+}
+function editorChoice(){
+ const editor=cat.editor;
+ dialog('Default editor',
+  '<p>Choose what opens working PNGs across all Packsmith projects. Your Windows file associations stay unchanged.</p>'+
+  '<h3>'+esc(editor.label)+'</h3><div class="path">'+esc(editor.path||'Uses your current Windows PNG app')+'</div>'+
+  btn('browseEditor','Choose another editor (.exe)…','primary full','folder')+
+  (editor.photocraft?btn('photoEditor','Use PhotoCraft','full','edit'):'')+
+  btn('systemEditor','Use Windows default','full','image'));
+ for(const [id,mode] of [['browseEditor','browse'],['photoEditor','photocraft'],['systemEditor','windows']]){
+  if(!$(id))continue;
+  $(id).onclick=async()=>{
+   const choice=await rpc('chooseEditor',{mode});
+   if(!choice)return;
+   cat.editor=choice;
+   if($('editorChoice'))$('editorChoice').querySelector('span').textContent=choice.label;
+   modal.close();toast('Default editor set to '+choice.label);
+  };
+ }
+}
+function confirmAction(title,text,ok){
+ dialog(title,'<p>'+esc(text)+'</p><div class="row actions">'+btn('cancel','Cancel')+btn('confirm','Continue','primary')+'</div>');
+ $('cancel').onclick=()=>modal.close();$('confirm').onclick=()=>{modal.close();ok()};
+}
+const shortPath=s=>s.split('\\').at(-1);
+function sourceFields(version,profile){
+ $('versions').innerHTML=cat.versions.map((v,i)=>'<option value="'+i+'">Java '+esc(v.id)+' · Format '+v.major+(v.minor?'.'+v.minor:'')+'</option>').join('');
+ $('versions').value=version;
+ $('profile').innerHTML='<option value="-1">Minecraft Launcher</option>'+cat.mods.map((m,i)=>'<option value="'+i+'">'+esc(shortPath(m)==='mods'?m.split('\\').at(-2):shortPath(m))+'</option>').join('');
+ $('profile').value=profile;
+}
+async function wizard(type){
+ cat=await rpc('catalog');
+ const edit=type==='settings',imp=type==='import';
+ let source='',custom='',iconSet=false,isZip=false,kind=edit?'settings':imp?'copy':'blank';
+ const option=(value,label,symbol)=>'<button type="button" data-kind="'+value+'">'+icon(symbol)+label+'</button>';
+ const choices=imp?option('copy','Create from import','layers')+option('edit','Edit original','edit'):
+    option('blank','Blank canvas','image')+option('vanilla','Vanilla textures','cube');
+ dialog(edit?'Project settings':imp?'Import resource pack':'Create a resource pack',
+ (edit?'<p>Changes apply to future preparations. Existing PNGs keep their dimensions.</p>':
+ '<div id="choices" class="choices">'+choices+'</div><p id="explanation"></p>')+
+ (imp?'<div class="row">'+btn('zip','Choose ZIP','','import')+btn('folderPicker','Choose folder','','folder')+'</div><div id="source" class="path"></div>':'')+
+ '<div id="packDetails"><label>'+(edit?'Project display name':'Pack folder name')+'<input id="name" maxlength="80" placeholder="My Resource Pack" value="'+esc(edit?pack.name:'')+'"></label>'+
+ '<label>Description<input id="desc" maxlength="256" placeholder="'+(imp?'Keep imported description':'Shown in Minecraft')+'" value="'+esc(edit?pack.description:'')+'"></label></div>'+
+ (!edit?'<div class="row"><label>Minecraft version<select id="versions"></select></label>'+btn('jar','Browse JAR')+'</div>'+
+ '<div class="row"><label id="profileLabel">Game profile<select id="profile"></select></label>'+btn('browseMods','Browse mods')+'</div>'+
+ '<label class="check"><input type="checkbox" checked id="withMods">Show this profile’s mod textures in the Mods tab</label>':'')+
+ '<div class="row"><label id="resLabel"><span>Base resolution</span><select id="target">'+resolution(edit?pack.resolution:16)+'</select></label>'+btn('icon','<span>Choose pack icon</span>','','image')+'</div>'+
+ '<p id="scaleHelp" hidden></p>'+
+ (edit?'<div class="path">'+esc(pack.archive||pack.folder)+'</div>':
+ '<div id="where"><div class="row"><strong id="locationTitle">Resource pack folder</strong><div class="space"></div>'+btn('resetLocation','Use profile','bare')+btn('location','Change…','bare','folder')+'</div><div id="destination" class="path"></div></div>')+
+ '<div id="batch" hidden><progress id="batchBar"></progress><p id="batchLabel" role="status">Reading textures…</p></div>'+
+ '<div class="row actions">'+btn('cancel','Cancel')+btn('create',edit?'Save changes':'Create pack','primary')+'</div>');
+ modal.classList.add('wizard');
+ $('cancel').onclick=()=>modal.close();
+ const action=()=>edit?'Save changes':kind==='edit'?(isZip?'Open ZIP for editing':'Edit original folder'):kind==='copy'?'Create copy':'Create pack';
+ function destination(){
+  const parent=custom||cat.destinations[+$('profile').value]||cat.defaultFolder;
+  return parent+'\\'+($('name').value.trim()||'Your pack name');
+ }
+ function update(){
+  if(edit)return;
+  const direct=kind==='edit',blank=kind==='blank';
+  for(const b of $('choices').children)b.setAttribute('aria-pressed',b.dataset.kind===kind);
+  $('explanation').textContent=blank?'Start empty. Pick a base resolution, then prepare only the transparent textures you want to draw.':
+   kind==='vanilla'?'Start with every vanilla texture. Nearest-neighbor scaling keeps the pixel edges sharp. Mod textures stay in the library until you add them.':
+   !direct?'Copy all pack files into a new folder. Your original folder or ZIP stays unchanged.':
+   isZip?'Edit an unpacked working copy. Save ZIP updates the original archive after confirmation and keeps a backup.':
+   'Changes go directly into the selected pack folder. Choose Create from import if you want to keep the original untouched.';
+  $('packDetails').hidden=direct;
+  $('icon').hidden=direct;
+  $('withMods').parentElement.hidden=+$('profile').value<0;
+  $('scaleHelp').hidden=kind!=='vanilla';
+  if(kind==='vanilla'){
+   const n=+$('target').value;
+   $('scaleHelp').textContent=n===16?'Keep the original dimensions of all vanilla PNGs.':
+    'Scale all vanilla PNGs by '+n/16+'×. A block becomes '+n+' × '+n+' px and a 64 × 32 sheet becomes '+n*4+' × '+n*2+' px.'+
+    (n>=256?' Very large sheets may exceed game or GPU limits.':'');
+  }
+  $('resLabel').querySelector('span').textContent=imp?'Base resolution for new PNGs':'Base resolution · required';
+  $('locationTitle').textContent=direct?(isZip?'Original ZIP':'Edit in place'):'New resource pack folder';
+  $('location').hidden=direct;
+  $('resetLocation').hidden=direct||!custom;
+  $('destination').textContent=direct?source||'Choose a source above':destination();
+  $('create').textContent=action();
+  $('create').disabled=(!$('target').value)||(imp&&!source)||(!direct&&!$('name').value.trim())||$('versions').selectedIndex<0;
+ }
+ if(!edit){
+  if(!imp)$('target').innerHTML='<option value="" selected disabled>Choose resolution…</option>'+resolution(0);
+  const match=()=>cat.mods.findIndex(m=>m.includes(cat.versions[+$('versions').value]?.id||'---'));
+  sourceFields(0,-1);$('profile').value=match();
+  $('versions').onchange=()=>{$('profile').value=match();update()};
+  $('profile').onchange=()=>{custom='';update()};
+  $('name').oninput=update;$('target').onchange=update;
+  const scales={blank:'',vanilla:'16'};
+  $('choices').onclick=e=>{
+   const b=e.target.closest('[data-kind]');if(!b)return;
+   if(!imp)scales[kind]=$('target').value;
+   kind=b.dataset.kind;
+   if(!imp)$('target').value=scales[kind];
+   update();
+  };
+  $('resetLocation').onclick=()=>{custom='';update()};
+  update();
+ }
+ for(const [id,m]of Object.entries({zip:'zip',folderPicker:'folder',icon:'icon',browseMods:'mods',jar:'jar',location:'location'})){
+  if(!$(id))continue;
+  $(id).onclick=async()=>{
+   const r=await rpc('pick',{mode:m});if(!r)return;
+   cat=r.catalog;
+   if(m==='jar'||m==='mods'){
+    sourceFields(m==='jar'?cat.versions.length-1:$('versions').value,m==='mods'?cat.mods.length-1:$('profile').value);
+    if(m==='mods')$('withMods').checked=true;
+   }else if(m==='icon'){iconSet=true;$(id).querySelector('span').textContent=shortPath(r.path)}
+   else if(m==='location')custom=r.path;
+   else{
+    source=r.path;isZip=m==='zip';$('source').textContent=source;
+    $('name').value=shortPath(source).replace(/\.zip$/i,'').slice(0,73)+' Copy';
+   }
+   update();
+  };
+ }
+ $('create').onclick=async()=>{
+  const profile=edit?-1:+$('profile').value;
+  const body={kind,name:$('name').value.trim(),desc:$('desc').value,version:$('versions')?.selectedIndex,
+   profile,mods:!edit&&$('withMods').checked?profile:-1,res:+$('target').value,custom:!!custom,icon:iconSet&&kind!=='edit'};
+  if(kind!=='edit'&&!body.name)throw Error('Enter a pack name.');
+  if(!body.res)throw Error('Choose a base resolution.');
+  const controls=[...modal.querySelectorAll('button,input,select')].filter(el=>!el.disabled);
+  controls.forEach(el=>el.disabled=true);
+  $('create').textContent=kind==='vanilla'?(body.res===16?'Copying textures…':'Upscaling textures…'):edit?'Saving…':'Reading pack files…';
+  const batch=$('batch'),cancel=$('cancel'),bar=$('batchBar'),label=$('batchLabel');
+  const dismiss=cancel.onclick;
+  let polling;
+  if(kind==='vanilla'){
+   batch.hidden=false;bar.removeAttribute('value');label.textContent='Reading textures…';
+   cancel.disabled=false;cancel.onclick=async()=>{
+    cancel.disabled=true;label.textContent='Canceling…';
+    await fetch('/progress',{method:'POST'});
+   };
+   polling=setInterval(async()=>{
+    const p=await (await fetch('/progress')).json();
+    if(!p.total||!batch.isConnected||cancel.disabled)return;
+    bar.max=p.total;bar.value=p.done;label.textContent=num(p.done)+' of '+num(p.total)+' textures at '+body.res+'×';
+   },180);
+   cancel.scrollIntoView({block:'nearest'});
+  }
+  modal.oncancel=e=>e.preventDefault();
+  try{
+   const result=await rpc(edit?'settings':'create',body);
+   load(result);
+   if(!edit)toast(kind==='edit'?(isZip?'ZIP opened. Save ZIP when ready.':'Editing the original folder.'):kind==='vanilla'?num(result.items.filter(t=>t.included).length)+' vanilla textures at '+body.res+'×.':'Pack folder ready.');
+  }finally{
+   clearInterval(polling);batch.hidden=true;cancel.onclick=dismiss;
+   modal.oncancel=null;
+   controls.forEach(el=>el.disabled=false);
+   if($('create'))$('create').textContent=action();
+  }
+ };
+}
+$('openLive').onclick=()=>rpc('folder');
+$('saveArchive').onclick=()=>confirmAction('Update the original ZIP?',
+ 'Replace '+pack.archive+' with the current pack files? Packsmith will keep a backup of the original ZIP.',async()=>{
+  await wait('Saving the pack archive…',async()=>{
+   const r=await rpc('saveArchive');
+   dialog('ZIP saved','<p>Updated '+num(r.count)+' textures.</p><h3>Original backup</h3><div class="path">'+esc(r.backup)+'</div>');
+  });
+ });
+$('new').onclick=()=>wizard('new');$('import').onclick=()=>wizard('import');$('settings').onclick=()=>wizard(pack?'settings':'new');
+$('project').onclick=async()=>{
+ cat=await rpc('catalog');
+ dialog('Projects','<div class="row">'+btn('newProject','New pack','','plus')+btn('importProject','Import','','import')+btn('open','Open project','','folder')+'</div>'+
+ (pack?'<h3>'+esc(pack.name)+'</h3><div class="row">'+btn('prefs','Settings','','edit')+btn('show','Project folder','','folder')+'</div>':'')+
+ btn('projectEditor','<span>Default editor &nbsp; · &nbsp; '+esc(cat.editor.label)+'</span>','full','edit')+
+ '<h3>Recent projects</h3>'+ (cat.recent.map((p,i)=>btn('open'+i,'<span>'+esc(shortPath(p))+'</span>','full','folder')).join('')||'<p>Projects appear here after you save or prepare a texture.</p>'));
+ $('newProject').onclick=$('new').onclick;$('importProject').onclick=$('import').onclick;
+ $('projectEditor').onclick=editorChoice;
+ if(pack){$('prefs').onclick=$('settings').onclick;$('show').onclick=()=>rpc('folder')}
+ for(const [idx,id] of [[-1,'open'],...cat.recent.map((p,i)=>[i,'open'+i])]){
+  $(id).onclick=async()=>{
+   const controls=modal.querySelectorAll('button');controls.forEach(b=>b.disabled=true);
+   modal.oncancel=e=>e.preventDefault();
+   try{load(await rpc('open',{idx}))}
+   finally{controls.forEach(b=>b.disabled=false);modal.oncancel=null}
+  };
+ }
+};
+$('progress').onclick=()=>{if(pack){tab='My pack';clearFilters()}};
+$('prune').onclick=()=>{
+ const included=pack.items.filter(t=>t.included);
+ const pending=included.filter(t=>!t.done);
+ if(!pending.length)return;
+ const keep=included.length-pending.length,edited=pending.filter(t=>t.modified).length;
+ const where=pack.archive?'This changes the ZIP working copy. Use Save ZIP to update the archive.':
+  pack.live?'This changes the folder below immediately. Packsmith saves the removed PNGs and their metadata outside the pack.':
+  'This changes the export list. Working files stay in your project.';
+ dialog('Keep completed only?',
+  '<h3>'+esc(pack.name)+'</h3><p>This applies to the entire project, including textures hidden by search and filters.</p>'+
+  '<div class="data">Completed textures to keep<strong>'+num(keep)+'</strong></div>'+
+  '<div class="data">Unfinished textures to remove<strong>'+num(pending.length)+'</strong></div>'+
+  (edited?'<p class="cleanupNote">This includes '+num(edited)+' edited PNGs that are still unfinished.</p>':'')+
+  (!keep?'<p class="cleanupNote">Nothing is marked done. This will remove every texture from this pack.</p>':'')+
+  '<p>'+where+'</p><div class="path">'+esc(pack.archive||pack.folder)+'</div>'+
+  '<p>Models and other files stay in place. Blank tiles appear only in Packsmith. Use Restore removed to bring back saved textures.</p>'+
+  '<div class="row actions">'+btn('cancel','Cancel')+btn('confirm','Remove '+num(pending.length)+(pending.length===1?' texture':' textures'),'primary')+'</div>');
+ $('cancel').onclick=()=>modal.close();
+ $('confirm').onclick=()=>{modal.close();change('prune',pending)};
+};
+$('restoreGroup').onclick=()=>{
+ const list=pack.items.filter(t=>t.pruned);
+ confirmAction('Restore '+num(list.length)+' textures?',
+  'Bring back all textures removed by cleanup in “'+pack.name+'”, including any hidden by filters. Existing files will be kept.',
+  ()=>change('recover',list));
+};
+$('export').onclick=()=>{
+ if(!pack)return;
+ const selected=pack.items.filter(t=>t.included);
+ const modified=selected.filter(t=>t.modified).length;
+ const v=pack.version;
+ dialog('Export resource pack','<p>'+(pack.live?'This optional ZIP includes every file in the pack folder, including any extra files saved there. The folder stays editable.':'Packsmith will check the selected PNGs and metadata before writing your ZIP.')+'</p><h3>'+esc(pack.name)+'</h3><p>Java '+esc(v.id)+(pack.live?' · Folder metadata retained':' · Format '+v.major+(v.minor?'.'+v.minor:''))+'</p>'+
+ '<div class="data">Included textures<strong>'+num(selected.length)+'</strong></div><div class="data">Modified PNGs<strong>'+num(modified)+'</strong></div>'+
+ '<p>Prepared and imported textures are included unless you exclude them. Check that you have permission to share any assets you distribute.</p>'+
+ '<div class="row actions">'+btn('review','Review textures')+btn('saveZip','Save ZIP','primary','export')+'</div>');
+ $('review').onclick=()=>{modal.close();$('progress').onclick()};
+ $('saveZip').onclick=async()=>{
+  $('saveZip').disabled=true;$('saveZip').textContent='Checking pack…';
+  try{
+   const r=await rpc('export');if(!r)return;
+   dialog('Pack exported','<p>'+num(r.count)+' textures saved. Select the ZIP in Minecraft’s Resource Packs menu after placing it in the profile’s resourcepacks folder.</p><div class="path">'+esc(r.path)+'</div>');
+  }finally{if($('saveZip')){$('saveZip').disabled=false;$('saveZip').textContent='Save ZIP'}}
+ };
+};
+setInterval(async()=>{
+ if(busy||modal.open||!pack||document.hidden)return;
+ const current=pack;const changes=await rpc('refresh');
+ if(changes.length&&current===pack){
+  for(const t of changes)Object.assign(lib.get(t.k),t);
+  filter(false);updateFooter();toast('Working PNGs refreshed');
+ }
+},1800);
+wait('Reading Minecraft textures…',async()=>{
+ const r=await rpc('init');cat=r.catalog;
+ if(r.pack)load(r.pack);else{clearProject();await wizard('new')}
+ if(r.error)toast(r.error);
+});

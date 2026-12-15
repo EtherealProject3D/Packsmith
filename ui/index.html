@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packsmith</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+ <div class="logo"><svg viewBox="0 0 128 128"><path fill="#9AF9CB" d="M64 3 121 33 64 63 7 33Z"/><path fill="#48DBA1" d="M5 40 60 69V125L5 95Z"/><path fill="#20A780" d="M68 69 123 40V95L68 125Z"/><path fill="#111419" d="M5 56 60 85V96L5 67ZM68 85 123 56V67L68 96Z"/></svg>Packsmith</div>
+ <span class="divider"></span>
+ <button id="project" class="bare"><i data-i="folder"></i><span id="packName">Projects</span><i data-i="down"></i></button>
+ <button id="settings" class="badge" title="Project settings"></button>
+ <div class="space"></div>
+ <button id="new" class="bare"><i data-i="plus"></i>New pack</button>
+ <button id="import"><i data-i="import"></i>Import</button>
+ <button id="export" class="primary"><i data-i="export"></i>Export ZIP</button>
+ <button id="openLive" class="primary" hidden><i data-i="folder"></i>Pack folder</button>
+ <button id="saveArchive" class="primary" hidden><i data-i="export"></i>Save ZIP</button>
+</header>
+<div id="workspaceBar">
+ <div id="projects" role="tablist" aria-label="Open projects"></div>
+ <button id="addTab" class="bare" title="Open a project in a new tab" aria-label="Open a project in a new tab"><i data-i="plus"></i></button>
+</div>
+<nav id="tabs"></nav>
+<section id="welcome" hidden>
+ <h1>Choose a project</h1>
+ <p>Open a recent pack, import an existing one or start a new project.</p>
+ <button class="primary" id="welcomeOpen"><i data-i="folder"></i>Open projects</button>
+</section>
+<main>
+ <section id="browser">
+  <div class="bar">
+    <h1 id="category">Blocks</h1><span id="count"></span>
+    <div class="space"></div>
+    <label id="finder"><i data-i="search"></i><input type="search" id="search" placeholder="Search textures" autocomplete="off"><kbd>/</kbd></label>
+    <select id="filter" title="Filter by status"><option value="">All statuses</option><option value="included">In pack</option><option value="done">Completed</option><option value="unfinished">Unfinished in pack</option><option value="unused">Missing</option><option value="pruned">Removed by cleanup</option><option value="fav">Favorites</option><option value="modified">Modified</option><option value="imported">Imported</option><option value="rev">Prepared</option><option value="animated">Animated</option></select>
+    <select id="sort" title="Sort textures"><option>Featured</option><option>A to Z</option><option>Z to A</option><option>Recent edits</option><option>Completed first</option><option>Unfinished first</option></select>
+    <button class="square" id="size" title="Change thumbnail size"><i data-i="grid"></i></button>
+  </div>
+  <div id="packTools" hidden>
+    <label><input type="checkbox" id="placeholders"> Show placeholders</label>
+    <span class="space"></span>
+    <button id="restoreGroup" class="bare" hidden>Restore removed</button>
+    <button id="prune"><i data-i="check"></i>Keep completed only…</button>
+  </div>
+  <div class="chips" id="groups"></div>
+  <div id="viewport" tabindex="0"><div id="grid"></div></div>
+ </section>
+ <aside>
+  <div class="row"><h2>Preview</h2><div class="space"></div><button class="square bare" id="expand" title="Expand preview"><i data-i="expand"></i></button></div>
+  <div id="modes" class="modes"><button data-mode="2D" class="active"><i data-i="image"></i>2D</button><button data-mode="3D"><i data-i="cube"></i>3D</button><button data-mode="Tile"><i data-i="grid"></i>Tiling</button></div>
+  <div id="stage"><div id="art"></div></div>
+  <div id="previewTools" class="row"></div>
+  <div id="info"></div>
+ </aside>
+</main>
+<footer>
+ <span class="dot"></span><span id="footerMsg">Loading library…</span><div class="space"></div>
+ <button id="progress" class="bare"></button><span id="saved"></span>
+</footer>
+<dialog id="modal"></dialog>
+<div id="toast" hidden></div>
+<div id="busy"><div class="spinner"></div><span>Reading Minecraft textures…</span></div>
+<script src="/app.js"></script>
+</body></html>

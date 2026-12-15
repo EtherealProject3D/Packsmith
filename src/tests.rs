@@ -1,0 +1,796 @@
+use super::*;
+use image::{GenericImageView, ImageFormat};
+use std::io::{Read, Write};
+use tempfile::tempdir;
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+const STONE: &str = "assets/minecraft/textures/block/stone.png";
+const MOD: &str = "assets/test_mod/textures/item/apple.png";
+const SIDE: &str = "assets/test_mod/textures/item/apple.png.mcmeta";
+const MODEL: &str = "assets/minecraft/models/block/stone.json";
+fn sample(w: u32, h: u32) -> Result<Vec<u8>> {
+    let mut c = std::io::Cursor::new(vec![]);
+    let img = image::RgbaImage::from_fn(w, h, |x, y| image::Rgba([x as u8, y as u8, 100, 255]));
+    img.write_to(&mut c, ImageFormat::Png)?;
+    Ok(c.into_inner())
+}
+fn archive(path: &Path, files: &[(&str, &[u8])]) -> Result<()> {
+    let mut w = ZipWriter::new(fs::File::create(path)?);
+    for (name, data) in files {
+        w.start_file(*name, SimpleFileOptions::default())?;
+        w.write_all(data)?;
+    }
+    w.finish()?;
+    Ok(())
+}
+fn client(dir: &Path) -> Result<Version> {
+    let path = dir.join("client.jar");
+    archive(
+        &path,
+        &[
+            (
+                "version.json",
+                br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+            (MODEL, b"{}"),
+        ],
+    )?;
+    inspect(&path)
+}
+#[test]
+fn explorer_and_editor_resolve_only_the_working_png() -> Result<()> {
+    let tmp = tempdir()?;
+    let dir = tmp.path().join("My Pack, 64× (test)");
+    let mut p = Pack::load(dir.clone(), Project::new(client(tmp.path())?, None), true)?;
+    ensure!(working_png(&p, STONE).is_err());
+    p.change(STONE, "prepare", "pixel", 64, None)?;
+    let resolved = working_png(&p, STONE)?;
+    assert_eq!(
+        resolved,
+        dir.join(r"Work\assets\minecraft\textures\block\stone.png")
+    );
+    assert!(!resolved.to_string_lossy().contains('/'));
+    assert_eq!(decode(&fs::read(resolved)?)?.width(), 64);
+    assert!(working_png(&p, "../Source/stone.png").is_err());
+    assert!(working_png(&p, MOD).is_err());
+    Ok(())
+}
+
+#[test]
+fn default_editor_persists_outside_the_pack() -> Result<()> {
+    let tmp = tempdir()?;
+    let settings = tmp.path().join("Packsmith/editor.json");
+    let fake = tmp.path().join("Test Image Editor.exe");
+    fs::write(&fake, [])?;
+    let mut editor = Editor::load(settings.clone());
+    editor.save(Some(fake.clone()))?;
+    assert_eq!(Editor::load(settings.clone()).info()["path"], json!(fake));
+    assert!(editor.save(Some(settings.clone())).is_err());
+    assert_eq!(Editor::load(settings.clone()).info()["path"], json!(fake));
+    editor.save(None)?;
+    assert_eq!(Editor::load(settings).info()["label"], "Windows default");
+    Ok(())
+}
+#[test]
+fn native_pipeline() -> Result<()> {
+    let temp = tempdir()?;
+    let dir = temp.path();
+    let v = client(dir)?;
+    let mods = dir.join("mods");
+    fs::create_dir(&mods)?;
+    archive(
+        &mods.join("mod.jar"),
+        &[(MOD, &sample(16, 32)?), (SIDE, br#"{"animation":{}}"#)],
+    )?;
+    let mut studio = Studio::new(dir.join("Packs"));
+    studio.versions = vec![v];
+    studio.mods = vec![mods];
+    let ui = studio.call(json!({"op":"create","kind":"blank","profile":0,"name":"Sample","version":0,"mods":0,"res":64}))?;
+    assert_eq!(ui["items"].as_array().unwrap().len(), 2);
+    let changes =
+        studio.call(json!({"op":"prepare","keys":[STONE,MOD],"res":512,"mode":"pixel"}))?;
+    assert_eq!(changes["errors"], json!([]));
+    let p = studio.pack.as_ref().unwrap();
+    assert_eq!(decode(&p.bytes(STONE, false)?)?.dimensions(), (512, 512));
+    assert_eq!(decode(&p.bytes(MOD, false)?)?.dimensions(), (512, 1024));
+    let copy = p.work(STONE);
+    let old = fs::read(&copy)?;
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    atomic(&copy, &sample(32, 32)?)?;
+    assert_eq!(studio.call(json!({"op":"refresh"}))?[0]["modified"], true);
+    studio.call(json!({"op":"open","idx":0}))?;
+    let p = studio.pack.as_mut().unwrap();
+    p.change(STONE, "prepare", "blank", 16, None)?;
+    assert_eq!(decode(&fs::read(&copy)?)?.width(), 32);
+    p.change(STONE, "undo", "", 16, None)?;
+    assert_eq!(fs::read(&copy)?, old);
+    p.change(STONE, "remove", "", 16, None)?;
+    let path = dir.join("out.zip");
+    assert_eq!(p.export(&path)?, 1);
+    let mut z = ZipArchive::new(fs::File::open(&path)?)?;
+    assert_eq!(z.len(), 3);
+    assert!(z.by_name(STONE).is_err());
+    assert!(z.by_name(SIDE).is_ok());
+    let meta: V = serde_json::from_reader(z.by_name("pack.mcmeta")?)?;
+    assert_eq!(meta["pack"]["min_format"], json!([97, 1]));
+    assert!(meta["pack"]["pack_format"].is_null());
+    drop(z);
+    let good = fs::read(&path)?;
+    atomic(&p.work(MOD), b"bad")?;
+    assert!(p.export(&path).is_err());
+    assert_eq!(fs::read(&path)?, good);
+    Ok(())
+}
+#[test]
+fn imports_from_zip_and_folder() -> Result<()> {
+    let temp = tempdir()?;
+    let dir = temp.path();
+    let v = client(dir)?;
+    let src = dir.join("example.zip");
+    let original = sample(128, 128)?;
+    archive(
+        &src,
+        &[
+            (
+                "wrapper/pack.mcmeta",
+                br#"{"pack":{"description":"Hi","pack_format":55}}"#,
+            ),
+            (&format!("wrapper/{STONE}"), &original),
+            (&format!("wrapper/{MODEL}"), b"{}"),
+            ("wrapper/credits.txt", b"Author"),
+        ],
+    )?;
+    let extracted = dir.join("old");
+    fs::create_dir(&extracted)?;
+    import(&src, &extracted)?;
+    let mut studio = Studio::new(dir.join("Packs"));
+    studio.versions = vec![v];
+    for source in [src, extracted] {
+        studio.source = Some(source);
+        let name = if studio.source.as_ref().unwrap().is_dir() {
+            "From Folder"
+        } else {
+            "From ZIP"
+        };
+        studio.location = Some(dir.join("resourcepacks"));
+        studio.call(
+            json!({"op":"create","name":name,"version":0,"kind":"copy","custom":true,"res":64}),
+        )?;
+        let p = studio.pack.as_mut().unwrap();
+        assert_eq!(
+            p.work(STONE),
+            dir.join("resourcepacks").join(name).join(STONE)
+        );
+        assert_eq!(p.bytes(STONE, true)?, original);
+        p.change(STONE, "prepare", "pixel", 64, None)?;
+        assert_eq!(decode(&p.bytes(STONE, false)?)?.width(), 128);
+        p.change(STONE, "resize", "pixel", 64, None)?;
+        assert_eq!(decode(&p.bytes(STONE, false)?)?.width(), 64);
+        assert_eq!(p.bytes(STONE, true)?, original);
+        p.change(STONE, "resize", "smooth", 32, None)?;
+        assert_eq!(decode(&p.bytes(STONE, false)?)?.width(), 32);
+        let path = dir.join("out.zip");
+        p.export(&path)?;
+        let mut z = ZipArchive::new(fs::File::open(path)?)?;
+        let mut text = String::new();
+        z.by_name("credits.txt")?.read_to_string(&mut text)?;
+        assert_eq!(text, "Author");
+        assert!(z.by_name(MODEL).is_ok());
+        assert_eq!(z.len(), 4);
+        if studio.source.as_ref().unwrap().is_dir() {
+            assert_eq!(
+                fs::read(studio.source.as_ref().unwrap().join(STONE))?,
+                original
+            );
+        }
+    }
+    Ok(())
+}
+#[test]
+fn blank_requires_resolution_and_writes_transparent_files() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut studio = Studio::new(tmp.path().join("Packs"));
+    studio.versions = vec![client(tmp.path())?];
+    let profile = tmp.path().join("Example profile");
+    studio.mods = vec![profile.join("mods")];
+    let mut request =
+        json!({"op":"create","kind":"blank","name":"My pack","profile":0,"version":0});
+    assert!(studio.call(request.clone()).is_err());
+    request["res"] = json!(128);
+    let ui = studio.call(request.clone())?;
+    let root = profile.join("resourcepacks").join("My pack");
+    assert_eq!(ui["folder"], json!(root));
+    assert_eq!(ui["blank"], true);
+    assert_eq!(metadata(&root)?["pack"]["min_format"], json!([97, 1]));
+    assert!(!root.join(STONE).exists());
+    assert!(studio.call(request).is_err());
+    studio.call(json!({"op":"prepare","mode":"blank","res":128,"keys":[STONE]}))?;
+    let png = decode(&fs::read(root.join(STONE))?)?;
+    assert_eq!(png.dimensions(), (128, 128));
+    assert!(png.to_rgba8().pixels().all(|p| p[3] == 0));
+    studio.call(json!({"op":"open","idx":0}))?;
+    let pack = studio.pack.as_ref().unwrap();
+    assert_eq!(working_png(pack, STONE)?, root.join(STONE));
+    assert!(pack.p.blank);
+    assert!(!root.join("project.json").exists());
+    Ok(())
+}
+#[test]
+fn vanilla_copies_every_texture_without_mods() -> Result<()> {
+    let tmp = tempdir()?;
+    let base = tmp.path();
+    let jar = base.join("example.jar");
+    let hud = "assets/minecraft/textures/gui/sprites/hud/icon.png";
+    let png = sample(9, 9)?;
+    archive(
+        &jar,
+        &[
+            (
+                "version.json",
+                br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+            (hud, &png),
+            (&format!("{hud}.mcmeta"), b"{}"),
+            (MODEL, b"{}"),
+        ],
+    )?;
+    let mods = base.join("mods");
+    fs::create_dir(&mods)?;
+    archive(&mods.join("mod.jar"), &[(MOD, &png)])?;
+    let mut studio = Studio::new(base.join("Packs"));
+    studio.versions = vec![inspect(&jar)?];
+    studio.mods = vec![mods];
+    studio.call(json!({"op":"create","kind":"vanilla","name":"Originals","profile":0,"mods":0,"version":0,"res":16}))?;
+    let root = base.join("resourcepacks/Originals");
+    assert_eq!(fs::read(root.join(hud))?, png);
+    assert_eq!(fs::read(root.join(format!("{hud}.mcmeta")))?, b"{}");
+    assert!(root.join(STONE).exists());
+    assert!(!root.join(MOD).exists());
+    assert!(!root.join(MODEL).exists());
+    studio.call(json!({"op":"open","idx":0}))?;
+    assert_eq!(studio.pack.as_ref().unwrap().p.states.len(), 2);
+    studio.call(json!({"op":"remove","keys":[hud]}))?;
+    assert!(!root.join(hud).exists());
+    studio.call(json!({"op":"open","idx":0}))?;
+    studio.call(json!({"op":"prepare","keys":[hud]}))?;
+    assert_eq!(fs::read(root.join(hud))?, png);
+    assert!(root.join(format!("{hud}.mcmeta")).is_file());
+    Ok(())
+}
+#[test]
+fn editing_imported_folder_or_archive() -> Result<()> {
+    let tmp = tempdir()?;
+    let base = tmp.path();
+    let zip = base.join("original.zip");
+    let folder = base.join("original");
+    let original = sample(32, 32)?;
+    let meta = br#"{"pack":{"pack_format":55,"description":{"text":"Original"}},"language":{}}"#;
+    archive(
+        &zip,
+        &[
+            ("pack.mcmeta", meta),
+            (STONE, &original),
+            ("readme.txt", b"test"),
+        ],
+    )?;
+    let initial = fs::read(&zip)?;
+    fs::create_dir(&folder)?;
+    import(&zip, &folder)?;
+    let mut studio = Studio::new(base.join("Packs"));
+    studio.versions = vec![client(base)?];
+    for src in [&folder, &zip] {
+        studio.source = Some(src.to_path_buf());
+        studio.call(json!({"op":"create","kind":"edit","version":0,"res":16}))?;
+        let pack = studio.pack.as_mut().unwrap();
+        assert_eq!(fs::read(pack.work("pack.mcmeta"))?, meta);
+        assert_eq!(fs::read(pack.work(STONE))?, original);
+        pack.change(STONE, "resize", "pixel", 64, None)?;
+        assert_eq!(pack.bytes(STONE, true)?, original);
+        if src.is_dir() {
+            assert_eq!(pack.work(STONE), folder.join(STONE));
+            assert_eq!(decode(&fs::read(folder.join(STONE))?)?.width(), 64);
+            assert_eq!(files(&folder)?.len(), 3);
+        } else {
+            assert_eq!(fs::read(&zip)?, initial);
+            pack.save_archive()?;
+            assert_eq!(fs::read(pack.dir.join("Original.zip"))?, initial);
+            let mut z = ZipArchive::new(fs::File::open(&zip)?)?;
+            let mut data = vec![];
+            z.by_name(STONE)?.read_to_end(&mut data)?;
+            assert_eq!(decode(&data)?.width(), 64);
+            assert!(z.by_name("readme.txt").is_ok());
+            assert_eq!(z.len(), 3);
+        }
+    }
+    Ok(())
+}
+#[test]
+fn partial_pack_cleanup_is_reversible_across_restarts() -> Result<()> {
+    let temp = tempdir()?;
+    let root = temp.path();
+    let src = root.join("input.zip");
+    let glass = "assets/minecraft/textures/block/glass.png";
+    let original = sample(32, 64)?;
+    let edited = sample(64, 128)?;
+    let animation = br#"{"animation":{"frametime":2}}"#;
+    archive(
+        &src,
+        &[
+            (
+                "pack.mcmeta",
+                br#"{"pack":{"description":"test","pack_format":55}}"#,
+            ),
+            (glass, &sample(32, 32)?),
+            (MOD, &original),
+            (SIDE, animation),
+            (MODEL, b"{}"),
+            ("credits.txt", b"Artist"),
+        ],
+    )?;
+    let input = fs::read(&src)?;
+    let mut studio = Studio::new(root.join("Private"));
+    studio.versions = vec![client(root)?];
+    studio.location = Some(root.join("resourcepacks"));
+    studio.source = Some(src.clone());
+    studio.call(json!({"op":"create","kind":"copy","version":0,"name":"Partial","custom":true}))?;
+    let pack = studio.pack.as_mut().unwrap();
+    let project = pack.dir.clone();
+    let live = pack.p.live.clone().unwrap();
+    assert_eq!(pack.item(STONE)["included"], false);
+    assert_eq!(decode(&pack.bytes(STONE, false)?)?.width(), 16);
+    assert!(!live.join(STONE).exists());
+    pack.change(MOD, "replace", "", 16, Some(&edited))?;
+    for _ in 0..2 {
+        let result = studio.call(json!({"op":"markDone","keys":[glass]}))?;
+        assert_eq!(result["changes"][0]["done"], true);
+    }
+    let result = studio.call(json!({"op":"prune","keys":[glass,MOD,STONE]}))?;
+    assert_eq!(result["errors"].as_array().unwrap().len(), 2);
+    assert_eq!(result["changes"][0]["pruned"], true);
+    assert!(live.join(glass).is_file());
+    assert!(!live.join(MOD).exists() && !live.join(SIDE).exists());
+    let output = root.join("partial.zip");
+    assert_eq!(studio.pack.as_ref().unwrap().export(&output)?, 1);
+    let mut zip = ZipArchive::new(fs::File::open(output)?)?;
+    for path in [glass, MODEL, "credits.txt", "pack.mcmeta"] {
+        assert!(zip.by_name(path).is_ok());
+    }
+    for path in [STONE, MOD, SIDE] {
+        assert!(zip.by_name(path).is_err());
+    }
+    drop(studio);
+    let mut studio = Studio::new(root.join("Private"));
+    studio.open(project)?;
+    let pack = studio.pack.as_mut().unwrap();
+    assert_eq!(pack.item(glass)["done"], true);
+    assert_eq!(pack.item(MOD)["pruned"], true);
+    assert_eq!(pack.item(MOD)["animated"], true);
+    assert_eq!(pack.bytes(MOD, false)?, edited);
+    assert_eq!(pack.bytes(MOD, true)?, original);
+    let result = studio.call(json!({"op":"recover","keys":[MOD]}))?;
+    assert_eq!(result["changes"][0]["modified"], true);
+    assert_eq!(result["changes"][0]["pruned"], false);
+    assert_eq!(fs::read(live.join(MOD))?, edited);
+    assert_eq!(fs::read(live.join(SIDE))?, animation);
+    assert_eq!(fs::read(src)?, input);
+    Ok(())
+}
+
+#[test]
+fn vanilla_placeholder_uses_client_pixels_and_metadata_and_preserves_saved_edits() -> Result<()> {
+    let temp = tempdir()?;
+    let jar = temp.path().join("client.jar");
+    let side = format!("{STONE}.mcmeta");
+    let native = sample(16, 32)?;
+    archive(
+        &jar,
+        &[
+            (
+                "version.json",
+                br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+            ),
+            (STONE, &native),
+            (
+                &side,
+                br#"{"animation":{"width":16,"height":16,"frametime":2}}"#,
+            ),
+        ],
+    )?;
+    let source = temp.path().join("input.zip");
+    let imported = sample(8, 8)?;
+    let edited = sample(12, 12)?;
+    let custom = br#"{"texture":{"blur":true}}"#;
+    archive(
+        &source,
+        &[
+            (
+                "pack.mcmeta",
+                br#"{"pack":{"description":"partial","pack_format":55}}"#,
+            ),
+            (STONE, &imported),
+            (&side, custom),
+            (MOD, &imported),
+        ],
+    )?;
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.versions = vec![inspect(&jar)?];
+    studio.location = Some(temp.path().join("live"));
+    studio.source = Some(source);
+    studio.call(
+        json!({"op":"create","kind":"copy","version":0,"res":64,"name":"Saved","custom":true}),
+    )?;
+    let p = studio.pack.as_mut().unwrap();
+    let project = p.dir.clone();
+    assert_eq!(p.item(STONE)["canVanilla"], false);
+    p.change(STONE, "replace", "", 16, Some(&edited))?;
+    p.change(STONE, "prune", "", 16, None)?;
+    p.change(MOD, "remove", "", 16, None)?;
+    assert_eq!(p.item(STONE)["canVanilla"], true);
+    assert_eq!(p.item(MOD)["canVanilla"], false);
+    assert!(p.change(MOD, "loadVanilla", "", 16, None).is_err());
+    let result = studio.call(json!({"op":"loadVanilla","keys":[STONE],"mode":"blank","res":16}))?;
+    assert_eq!(result["errors"], json!([]));
+    let item = &result["changes"][0];
+    assert_eq!(item["beforeSource"], true);
+    assert_eq!(item["scale"], 4);
+    assert_eq!(item["included"], true);
+    assert_eq!(item["done"], false);
+    assert_eq!(item["pruned"], false);
+    assert_eq!(item["animated"], true);
+    let p = studio.pack.as_mut().unwrap();
+    let output = decode(&fs::read(p.work(STONE))?)?;
+    assert_eq!(output.dimensions(), (64, 128));
+    assert_eq!(output.get_pixel(19, 127), decode(&native)?.get_pixel(4, 31));
+    let meta: V = serde_json::from_slice(&fs::read(p.work(&side))?)?;
+    assert_eq!(meta["animation"]["width"], 64);
+    assert_eq!(meta["animation"]["height"], 64);
+    assert_eq!(meta["animation"]["frametime"], 2);
+    assert!(p.change(STONE, "loadVanilla", "", 16, None).is_err());
+    assert_eq!(p.thumbnail(STONE)?, native);
+    drop(studio);
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.open(project)?;
+    let p = studio.pack.as_mut().unwrap();
+    assert_eq!(p.item(STONE)["beforeSource"], true);
+    assert_eq!(p.bytes(STONE, true)?, native);
+    p.change(STONE, "restoreSaved", "", 16, None)?;
+    assert_eq!(fs::read(p.work(STONE))?, edited);
+    assert_eq!(p.bytes(STONE, true)?, imported);
+    assert_eq!(fs::read(p.work(&side))?, custom);
+    assert_eq!(p.item(STONE)["animated"], false);
+    assert_eq!(p.item(STONE)["beforeSource"], false);
+    Ok(())
+}
+
+#[test]
+fn load_vanilla_into_blank_pack_skips_conflicts_and_mod_textures() -> Result<()> {
+    let temp = tempdir()?;
+    let mods = temp.path().join("mods");
+    fs::create_dir(&mods)?;
+    let custom = "assets/minecraft/textures/block/new_mod.png";
+    archive(&mods.join("mod.jar"), &[(custom, &sample(16, 16)?)])?;
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.versions = vec![client(temp.path())?];
+    studio.mods = vec![mods];
+    studio.call(json!({"op":"create","kind":"blank","version":0,"profile":0,"mods":0,"name":"Blank","res":16}))?;
+    let p = studio.pack.as_mut().unwrap();
+    assert_eq!(p.item(custom)["canVanilla"], false);
+    assert!(p.change(custom, "loadVanilla", "", 16, None).is_err());
+    assert_eq!(p.item(custom)["canMod"], true);
+    p.change(custom, "loadMod", "", 16, None)?;
+    assert_eq!(fs::read(p.work(custom))?, sample(16, 16)?);
+    assert!(p.change(STONE, "loadMod", "", 16, None).is_err());
+    let file = p.work(STONE);
+    let side = p.work(&format!("{STONE}.mcmeta"));
+    atomic(&side, b"{}")?;
+    assert!(p.change(STONE, "loadVanilla", "", 16, None).is_err());
+    assert_eq!(fs::read(&side)?, b"{}");
+    assert!(!file.exists());
+    fs::remove_file(side)?;
+    let external = sample(5, 5)?;
+    atomic(&file, &external)?;
+    assert!(p.change(STONE, "loadVanilla", "", 16, None).is_err());
+    assert_eq!(fs::read(&file)?, external);
+    fs::remove_file(&file)?;
+    p.change(STONE, "loadVanilla", "blank", 512, None)?;
+    assert_eq!(fs::read(file)?, sample(16, 16)?);
+    assert_eq!(p.item(STONE)["beforeSource"], false);
+    assert_eq!(p.item(STONE)["canVanilla"], false);
+    Ok(())
+}
+
+#[test]
+fn cleanup_does_not_overwrite_external_files_or_restore_manual_exclusions() -> Result<()> {
+    let temp = tempdir()?;
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.versions = vec![client(temp.path())?];
+    studio.location = Some(temp.path().join("resourcepacks"));
+    studio.call(
+        json!({"op":"create","kind":"vanilla","version":0,"name":"Fresh","custom":true,"res":64}),
+    )?;
+    let p = studio.pack.as_mut().unwrap();
+    p.change(STONE, "remove", "", 16, None)?;
+    assert!(p.change(STONE, "recover", "", 16, None).is_err());
+    p.change(STONE, "prepare", "", 16, None)?;
+    p.change(STONE, "prune", "", 16, None)?;
+    assert_eq!(p.item(STONE)["scale"], 4);
+    let file = p.work(STONE);
+    let external = sample(12, 12)?;
+    fs::write(&file, &external)?;
+    assert!(p.change(STONE, "recover", "", 16, None).is_err());
+    assert_eq!(fs::read(&file)?, external);
+    p.refresh()?;
+    assert_eq!(p.item(STONE)["included"], true);
+    assert_eq!(p.item(STONE)["pruned"], false);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    atomic(&file, &sample(8, 8)?)?;
+    assert!(p.change(STONE, "prune", "", 16, None).is_err());
+    assert!(file.is_file());
+    Ok(())
+}
+
+#[test]
+fn rejects_escaping_archive_paths() -> Result<()> {
+    let temp = tempdir()?;
+    let path = temp.path().join("example.zip");
+    archive(&path, &[("pack.mcmeta", b"{}"), ("../escaped.png", b"bad")])?;
+    let out = temp.path().join("out");
+    fs::create_dir(&out)?;
+    assert!(import(&path, &out).is_err());
+    assert!(!temp.path().join("escaped.png").exists());
+    Ok(())
+}
+#[test]
+fn resolutions_and_legacy_format() -> Result<()> {
+    let temp = tempdir()?;
+    let dir = temp.path();
+    let path = dir.join("legacy.jar");
+    archive(
+        &path,
+        &[
+            (
+                "version.json",
+                br#"{"id":"1.21.5","pack_version":{"resource":55}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+        ],
+    )?;
+    let mut p = Pack::load(
+        dir.join("Project"),
+        Project::new(inspect(&path)?, None),
+        true,
+    )?;
+    for res in [16, 32, 64, 128, 256, 512] {
+        p.change(STONE, "resize", "pixel", res, None)?;
+        assert_eq!(decode(&p.bytes(STONE, false)?)?.dimensions(), (res, res));
+    }
+    let out = dir.join("pack.zip");
+    p.export(&out)?;
+    let mut z = ZipArchive::new(fs::File::open(out)?)?;
+    let meta: V = serde_json::from_reader(z.by_name("pack.mcmeta")?)?;
+    assert_eq!(meta["pack"]["pack_format"], 55);
+    Ok(())
+}
+#[test]
+fn upscale_and_project_tabs_are_independent() -> Result<()> {
+    let temp = tempdir()?;
+    let jar = temp.path().join("client.jar");
+    let anim = "assets/minecraft/textures/gui/sprites/hud/test.png";
+    let side = format!("{anim}.mcmeta");
+    let stone = sample(16, 16)?;
+    let strip = sample(8, 48)?;
+    let meta=br#"{"animation":{"height":12,"width":8,"frametime":5},"gui":{"scaling":{"type":"tile","width":8,"height":12}}}"#;
+    archive(
+        &jar,
+        &[
+            (
+                "version.json",
+                br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+            ),
+            (STONE, &stone),
+            (anim, &strip),
+            (&side, meta),
+        ],
+    )?;
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.versions = vec![inspect(&jar)?];
+    studio.location = Some(temp.path().join("resourcepacks"));
+    let mut tabs = vec![];
+    for n in [16, 32, 64, 128, 256, 512] {
+        let info=studio.call(json!({"op":"create","kind":"vanilla","version":0,"custom":true,"name":format!("Vanilla {n}"),"res":n}))?;
+        tabs.push(info["id"].clone());
+        let p = studio.pack.as_ref().unwrap();
+        let png = decode(&fs::read(p.work(STONE))?)?;
+        assert_eq!(png.dimensions(), (n, n));
+        assert_eq!(png.get_pixel(n / 2, n - 1).0, [8, 15, 100, 255]);
+        let ui = decode(&fs::read(p.work(anim))?)?;
+        assert_eq!(ui.dimensions(), (n / 2, 3 * n));
+        let m: V = serde_json::from_slice(&fs::read(p.work(&side))?)?;
+        assert_eq!(m["animation"]["width"], n / 2);
+        assert_eq!(m["animation"]["height"], 12 * n / 16);
+        assert_eq!(m["animation"]["frametime"], 5);
+        assert_eq!(m["gui"]["scaling"]["width"], 8);
+    }
+    assert_eq!(studio.parked.len(), 5);
+    let select = |to: &V| json!({"op":"switchTab","to":to});
+    studio.call(select(&tabs[1]))?;
+    studio.call(json!({"op":"favorite","keys":[STONE],"project":tabs[1]}))?;
+    assert_eq!(studio.pack.as_ref().unwrap().item(STONE)["fav"], true);
+    studio.call(select(&tabs[3]))?;
+    assert_eq!(studio.pack.as_ref().unwrap().item(STONE)["fav"], false);
+    assert!(
+        studio
+            .call(json!({"op":"favorite","keys":[STONE],"project":tabs[1]}))
+            .is_err()
+    );
+    studio.call(json!({"op":"closeTab","close":tabs[3],"to":tabs[1]}))?;
+    assert_eq!(studio.pack.as_ref().unwrap().item(STONE)["fav"], true);
+    let closed = PathBuf::from(tabs[3].as_str().unwrap());
+    studio.open(closed.clone())?;
+    studio.open(closed)?;
+    assert_eq!(studio.parked.len(), 5);
+    let p = studio.pack.as_mut().unwrap();
+    p.change(STONE, "restore", "", 16, None)?;
+    assert_eq!(decode(&p.bytes(STONE, false)?)?.dimensions(), (128, 128));
+    assert_eq!(p.item(STONE)["scale"], 8);
+    Ok(())
+}
+
+#[test]
+#[ignore = "Builds a full upscaled pack in an isolated temporary directory"]
+fn full_upscale() -> Result<()> {
+    let temp = tempdir()?;
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.location = Some(temp.path().join("resourcepacks"));
+    let n = std::env::var("PACKSMITH_TEST_RES")
+        .unwrap_or_else(|_| "64".into())
+        .parse::<u32>()?;
+    let start = std::time::Instant::now();
+    studio.call(json!({"op":"create","kind":"vanilla","version":0,"custom":true,"name":"Upscale test","res":n}))?;
+    let pack = studio.pack.as_ref().unwrap();
+    let mut size = 0;
+    for (k, a) in &pack.assets {
+        if !k.starts_with("assets/minecraft/textures/") {
+            continue;
+        }
+        let (w, h) = upscale::dimensions(&a.bytes).unwrap();
+        let data = fs::read(pack.work(k))?;
+        assert_eq!(
+            upscale::dimensions(&data),
+            Some((w * n / 16, h * n / 16)),
+            "{k}"
+        );
+        upscale::validate(&data).with_context(|| format!("Failed to read {k}"))?;
+        size += data.len();
+    }
+    println!(
+        "Verified {} textures at {n}x, {} MiB, {:?}",
+        pack.p.states.len(),
+        size / 1048576,
+        start.elapsed()
+    );
+    Ok(())
+}
+#[test]
+fn cancel_scaling_keeps_current_tab_and_does_not_publish_a_pack() -> Result<()> {
+    let dir = tempdir()?;
+    let base = dir.path();
+    let mut studio = Studio::new(base.join("Private"));
+    studio.versions = vec![client(base)?];
+    studio.location = Some(base.join("resourcepacks"));
+    let req =
+        json!({"op":"create","kind":"vanilla","name":"First","res":16,"custom":true,"version":0});
+    let first = studio.call(req.clone())?;
+    let mut second = Project::new(studio.versions[0].clone(), None);
+    second.name = "Second".into();
+    second.resolution = 512;
+    studio.progress.cancel.store(true, Ordering::Relaxed);
+    assert!(studio.create_folder(&req, second).is_err());
+    assert!(!base.join("resourcepacks/Second").exists());
+    assert_eq!(studio.pack.as_ref().unwrap().overview()["id"], first["id"]);
+    let closed = studio.call(json!({"op":"closeTab","close":first["id"]}))?;
+    assert_eq!(closed, V::Null);
+    assert!(studio.pack.is_none());
+    assert_eq!(
+        studio.call(json!({"op":"open","idx":0}))?["id"],
+        first["id"]
+    );
+    Ok(())
+}
+#[test]
+#[ignore = "Checks the most recent installed Java client in a temporary destination"]
+fn full_vanilla_folder() -> Result<()> {
+    let temp = tempdir()?;
+    let mut studio = Studio::new(temp.path().join("Packs"));
+    let v = studio
+        .versions
+        .first()
+        .context("Missing game client")?
+        .clone();
+    let jar = ZipArchive::new(fs::File::open(&v.jar)?)?;
+    let expected: Vec<_> = jar
+        .file_names()
+        .flatten()
+        .filter(|name| name.starts_with("assets/minecraft/textures/") && !name.ends_with('/'))
+        .map(|name| name.into_owned())
+        .collect();
+    let dest = temp.path().join("resourcepacks");
+    studio.location = Some(dest.clone());
+    studio.call(
+        json!({"op":"create","version":0,"custom":true,"kind":"vanilla","name":"Vanilla test"}),
+    )?;
+    let live = dest.join("Vanilla test");
+    for name in &expected {
+        ensure!(live.join(name).is_file(), "Missing {name}");
+    }
+    assert_eq!(files(&live)?.len(), expected.len() + 1);
+    let start = std::time::Instant::now();
+    let changes = studio.call(json!({"op":"refresh"}))?;
+    assert_eq!(changes, json!([]));
+    println!(
+        "Verified {} files from Java {}. Refresh took {:?}.",
+        expected.len(),
+        v.id,
+        start.elapsed()
+    );
+    studio.call(json!({"op":"open","idx":0}))?;
+    let p = studio.pack.as_ref().unwrap();
+    assert!(
+        p.p.states
+            .values()
+            .all(|s| s.working && s.included && !s.imported)
+    );
+    assert!(p.p.states.contains_key(STONE));
+    let (glass, other): (Vec<_>, Vec<_>) =
+        p.p.states
+            .keys()
+            .cloned()
+            .partition(|k| k.contains("/block/") && k.contains("glass"));
+    assert!(!glass.is_empty());
+    assert_eq!(
+        studio.call(json!({"op":"markDone","keys":glass}))?["errors"],
+        json!([])
+    );
+    let result = studio.call(json!({"op":"prune","keys":other}))?;
+    assert_eq!(result["errors"], json!([]));
+    let remaining: Vec<_> = files(&live)?.into_iter().filter(|k| texture(k)).collect();
+    assert_eq!(remaining.len(), glass.len());
+    assert!(remaining.iter().all(|k| glass.contains(k)));
+    assert_eq!(
+        studio.call(json!({"op":"recover","keys":other}))?["errors"],
+        json!([])
+    );
+    assert_eq!(files(&live)?.len(), expected.len() + 1);
+    println!(
+        "Kept {} glass textures, then restored {} other textures.",
+        glass.len(),
+        other.len()
+    );
+    Ok(())
+}
+#[test]
+#[ignore = "Uses locally installed Minecraft Java versions and Modrinth mods"]
+fn local_versions() -> Result<()> {
+    let temp = tempdir()?;
+    let (versions, mods) = discover();
+    ensure!(!versions.is_empty(), "No local versions");
+    for v in versions {
+        let m = mods
+            .iter()
+            .find(|p| p.to_string_lossy().contains(&v.id))
+            .cloned();
+        let p = Pack::load(temp.path().into(), Project::new(v, m), true)?;
+        println!(
+            "{}: {} textures, {} models, {} warnings",
+            p.p.version.id,
+            p.assets.len(),
+            p.models.len(),
+            p.warnings.len()
+        );
+        for (k, a) in &p.assets {
+            decode(&a.bytes).with_context(|| k.clone())?;
+        }
+    }
+    Ok(())
+}

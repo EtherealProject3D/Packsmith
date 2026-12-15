@@ -1,0 +1,9 @@
+bin/
+obj/
+Packs/
+*.user
+*.exe
+TestOutput/
+target/
+build.log
+*.log

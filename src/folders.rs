@@ -1,0 +1,345 @@
+//! A playable pack lives in its own directory. The project file, snapshots and
+//! excluded assets always stay in Packsmith's private project directory.
+use super::{Studio, unique};
+use crate::pack::*;
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value as V, json};
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+pub fn vanilla_destination() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r".minecraft\resourcepacks")
+}
+pub fn profile_destination(mods: &Path) -> PathBuf {
+    let path = mods.parent().unwrap_or(mods).join("resourcepacks");
+    std::path::absolute(&path).unwrap_or(path)
+}
+fn valid_name(name: &str) -> Result<()> {
+    ensure!(
+        !name.is_empty()
+            && !name.contains('/')
+            && safe(name)
+            && !name.chars().any(char::is_control),
+        "Enter a valid folder name without slashes, reserved names or a trailing period."
+    );
+    Ok(())
+}
+
+impl Studio {
+    pub fn create_folder(&mut self, request: &V, mut project: Project) -> Result<V> {
+        let kind = request["kind"]
+            .as_str()
+            .context("Choose a starting point.")?;
+        let source = match kind {
+            "copy" | "edit" => Some(
+                self.source
+                    .as_ref()
+                    .context("Choose a folder or ZIP first.")?,
+            ),
+            "blank" | "vanilla" => None,
+            _ => bail!("Choose a starting point."),
+        };
+        project.blank = kind == "blank";
+        if project.blank {
+            ensure!(
+                matches!(
+                    request["res"].as_u64(),
+                    Some(16 | 32 | 64 | 128 | 256 | 512)
+                ),
+                "Choose a base resolution for your blank pack."
+            );
+        }
+        if kind == "edit" {
+            let src = source.unwrap();
+            project.name = src
+                .file_name()
+                .context("Choose a pack.")?
+                .to_string_lossy()
+                .into_owned();
+            project.description.clear();
+        } else {
+            valid_name(&project.name)?;
+        }
+        fs::create_dir_all(&self.root)?;
+        // Reserve a first-run project's path before choosing the new directory.
+        if let Some(p) = &self.pack
+            && !p.dir.exists()
+        {
+            p.save()?;
+        }
+        let private = unique(&self.root, &project.name);
+        let state = tempfile::tempdir_in(&self.root)?;
+        let mut staging = None;
+        let mut destination = None;
+        let mut live;
+        if kind == "edit" {
+            let src = source.unwrap();
+            if src.is_dir() {
+                // Opening an existing pack must not rewrite any file in it.
+                metadata(src)?;
+                ensure!(
+                    !self.root.canonicalize()?.starts_with(src.canonicalize()?),
+                    "Select a pack outside the Packsmith state directory."
+                );
+                live = src.clone();
+            } else {
+                ensure!(
+                    src.extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("zip")),
+                    "Only a ZIP can be saved as an archive."
+                );
+                live = state.path().join("Work");
+                fs::create_dir(&live)?;
+                import(src, &live)?;
+                project.archive = Some(src.clone());
+                project.archive_stamp = stamp(src);
+            }
+        } else {
+            let root = if request["custom"] == true {
+                self.location
+                    .clone()
+                    .context("Choose your resourcepacks folder.")?
+            } else if let Some(index) = request["profile"].as_u64() {
+                profile_destination(self.mods.get(index as usize).context("Select a profile.")?)
+            } else {
+                vanilla_destination()
+            };
+            let target = root.join(&project.name);
+            ensure!(
+                !target.exists(),
+                "A folder or file named “{}” already exists here. Choose a different name or use Import → Edit original.",
+                project.name
+            );
+            fs::create_dir_all(&root)?;
+            ensure!(
+                root.canonicalize()? != self.root.canonicalize()?,
+                "Choose the game's resourcepacks folder instead of Packsmith's project directory."
+            );
+            if let Some(src) = source
+                && src.is_dir()
+            {
+                ensure!(
+                    !root.canonicalize()?.starts_with(src.canonicalize()?),
+                    "Choose a destination outside the original pack."
+                );
+            }
+            // Stage on the same volume, then publish the complete folder at once.
+            let stage = tempfile::tempdir_in(&root)?;
+            live = stage.path().to_owned();
+            let mut meta = if let Some(src) = source {
+                import(src, &live)?
+            } else {
+                let mut value = json!({"pack":{}});
+                project
+                    .version
+                    .apply_format(value["pack"].as_object_mut().unwrap());
+                value
+            };
+            if source.is_none() || !project.description.is_empty() {
+                meta["pack"]["description"] = json!(project.description);
+                atomic(
+                    &live.join("pack.mcmeta"),
+                    &serde_json::to_vec_pretty(&meta)?,
+                )?;
+            }
+            fs::create_dir_all(live.join("assets/minecraft/textures"))?;
+            if request["icon"] == true {
+                let bytes = fs::read(self.icon.as_ref().context("Choose a pack icon.")?)?;
+                atomic(&live.join("pack.png"), &bytes)?;
+            }
+            staging = Some(stage);
+            destination = Some(target);
+        }
+        project.live = Some(live.clone());
+        let mut pack = Pack::load(state.path().into(), project, true)?;
+        if kind == "vanilla" {
+            crate::upscale::write_vanilla(&mut pack, &live, &self.progress)?;
+        }
+        if let Some(target) = destination {
+            live = target;
+        } else if pack.p.archive.is_some() {
+            live = private.join("Work");
+        }
+        pack.p.live = Some(live.clone());
+        pack.save()?;
+        if let Some(stage) = staging {
+            ensure!(!live.exists(), "Destination already exists.");
+            fs::rename(stage.path(), &live)
+                .context("Could not finish creating the resource pack folder")?;
+        }
+        fs::rename(state.path(), &private)
+            .context("Could not finish saving the Packsmith project")?;
+        pack.dir = private;
+        self.activate(pack)?;
+        Ok(self.pack.as_ref().unwrap().overview())
+    }
+}
+
+impl Pack {
+    pub fn icon_path(&self) -> PathBuf {
+        self.p.live.as_ref().unwrap_or(&self.dir).join("pack.png")
+    }
+    pub fn update_description(&self, text: &str) -> Result<()> {
+        if let Some(live) = &self.p.live
+            && text != self.p.description
+        {
+            let mut value = metadata(live)?;
+            value["pack"]["description"] = json!(text);
+            atomic(
+                &live.join("pack.mcmeta"),
+                &serde_json::to_vec_pretty(&value)?,
+            )?;
+        }
+        Ok(())
+    }
+    /// Snapshot on first edit, not when browsing a potentially multi-GB pack.
+    pub fn snapshot(&self, key: &str) -> Result<()> {
+        let a = self.assets.get(key).context("Unknown texture")?;
+        if self.p.live.is_none() {
+            return Ok(());
+        }
+        let mut png = self.work(key);
+        if !png.is_file() {
+            png = self.dir.join("Excluded").join(key);
+            if !png.is_file() {
+                return Ok(());
+            }
+        }
+        let source = self.dir.join("Source").join(key);
+        let last = self.dir.join("Last").join(key);
+        if a.imported && !source.exists() {
+            atomic(&source, &fs::read(&png)?)?;
+        }
+        if !last.exists() {
+            atomic(&last, &fs::read(&png)?)?;
+        }
+        Ok(())
+    }
+    pub fn exclude_live(&self, key: &str) -> Result<()> {
+        // The saved PNG itself can serve as the source until the first edit.
+        // Avoid duplicating an entire imported pack in Source and Last.
+        let file = self.work(key);
+        let copy = self.dir.join("Excluded").join(key);
+        let side = self.work(&format!("{key}.mcmeta"));
+        let meta = self.dir.join("Excluded").join(format!("{key}.mcmeta"));
+        atomic(&copy, &fs::read(&file)?)?;
+        if side.try_exists()? {
+            atomic(&meta, &fs::read(&side)?)?;
+        } else if meta.try_exists()? {
+            fs::remove_file(&meta)?;
+        }
+        ensure!(
+            stamp(&file) == self.assets[key].stamp,
+            "PNG changed while saving. Try again."
+        );
+        if meta.is_file() {
+            fs::remove_file(&side)?;
+        }
+        if let Err(e) = fs::remove_file(&file) {
+            if meta.exists() {
+                atomic(&side, &fs::read(meta)?)?;
+            }
+            return Err(e.into());
+        }
+        Ok(())
+    }
+    pub fn reinclude_live(&mut self, key: &str) -> Result<()> {
+        let excluded = self.dir.join("Excluded");
+        let file = self.work(key);
+        let meta = excluded.join(format!("{key}.mcmeta"));
+        let side = self.work(&format!("{key}.mcmeta"));
+        let restore = |src: &Path, dest: &Path| -> Result<()> {
+            let dir = dest.parent().context("Missing directory")?;
+            fs::create_dir_all(dir)?;
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            io::copy(&mut File::open(src)?, tmp.as_file_mut())?;
+            tmp.persist_noclobber(dest)?;
+            Ok(())
+        };
+        ensure!(
+            !file.try_exists()? && !side.try_exists()?,
+            "A file already exists here. Review the pack folder first."
+        );
+        let with_meta = meta.try_exists()?;
+        if with_meta {
+            restore(&meta, &side)?;
+        }
+        if let Err(error) = restore(&excluded.join(key), &file) {
+            if with_meta {
+                fs::remove_file(&side)?;
+            }
+            return Err(error);
+        }
+        let rev = stamp(&file);
+        self.assets.get_mut(key).unwrap().stamp = rev;
+        let s = self.p.states.entry(key.into()).or_default();
+        if s.prepared != 0 {
+            s.prepared = rev;
+        }
+        Ok(())
+    }
+    pub fn zip_folder(&self, root: &Path, target: &Path) -> Result<usize> {
+        metadata(root)?;
+        ensure!(
+            !target.starts_with(root),
+            "Choose a ZIP outside the pack folder."
+        );
+        let mut tmp = tempfile::NamedTempFile::new_in(target.parent().context("Invalid output")?)?;
+        let mut count = 0;
+        {
+            let mut zip = ZipWriter::new(tmp.as_file_mut());
+            let opt =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for key in files(root)? {
+                let path = root.join(&key);
+                zip.start_file(&key, opt)?;
+                if texture(&key) {
+                    let bytes = fs::read(path)?;
+                    crate::upscale::validate(&bytes)
+                        .with_context(|| format!("Invalid PNG: {key}"))?;
+                    zip.write_all(&bytes)?;
+                    count += 1;
+                } else {
+                    io::copy(&mut File::open(path)?, &mut zip)?;
+                }
+            }
+            zip.finish()?;
+        }
+        tmp.persist(target)?;
+        Ok(count)
+    }
+    pub fn save_archive(&mut self) -> Result<V> {
+        let path = self
+            .p
+            .archive
+            .clone()
+            .context("This project is a folder.")?;
+        ensure!(
+            path.extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("zip"))
+                && path.is_file(),
+            "The original ZIP is unavailable. Export a new ZIP instead."
+        );
+        ensure!(
+            stamp(&path) == self.p.archive_stamp,
+            "The ZIP changed outside Packsmith. Use Export ZIP to save a separate copy."
+        );
+        let backup = self.dir.join("Original.zip");
+        if !backup.exists() {
+            let mut tmp = tempfile::NamedTempFile::new_in(&self.dir)?;
+            io::copy(&mut File::open(&path)?, tmp.as_file_mut())?;
+            tmp.persist_noclobber(&backup)?;
+        }
+        let count = self.zip_folder(
+            self.p.live.as_ref().context("Missing working folder.")?,
+            &path,
+        )?;
+        self.p.archive_stamp = stamp(&path);
+        self.save()?;
+        Ok(json!({"path":path,"backup":backup,"count":count}))
+    }
+}

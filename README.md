@@ -54,6 +54,22 @@ Click **×** on a tab to close it. Its files stay on disk. When you restart Pack
 | Drag the preview | Pan or rotate |
 | Escape | Leave expanded view or clear search |
 
+## Open a pack directly
+
+Click **Open pack → Open folder** and choose the folder containing `pack.mcmeta`, or choose **Open ZIP**. No import wizard or named copy is needed. Folder edits go directly into the selected folder. ZIPs use a private working folder until you choose **Save ZIP**. Packsmith remembers the project and reuses its existing tab or saved settings. For a new project, **Auto** looks for an installed client matching the pack format and falls back to the newest installed client. You can choose a reference version or browse for a JAR before opening.
+
+## Convert an older Java pack
+
+Choose **Import → Convert** for a folder or ZIP. For the open project, click its name and choose **Convert current pack…**. Conversion uses the current working files, including any ZIP edits you have already saved in the working folder. Choose the target Java client, game profile and a new folder name. The newest installed client is selected by default.
+
+**Convert a copy** preserves the source. It updates the format in `pack.mcmeta`, checks known texture renames against the target client, moves companion metadata and updates direct texture references in model files. When both client versions are installed, matching original client images can identify additional renames while retaining your custom artwork.
+
+Read the **Conversion report** after conversion or reopen it from the project menu. Unmatched files and conflicting paths stay in the copy. Split texture sheets, custom item overrides, shaders, overlays, mod-specific resources and changed model layouts may need manual edits. Test the copy in the target game before distributing it.
+
+## Copy a texture between tabs
+
+Open your destination packs in tabs. On the source tab, right-click a texture or select it and click **Use in…** beside its name. Check one or more projects. Review the destination paths and explicitly enable replacement if needed. The copy preserves the PNG size and companion metadata, even when the two packs use different base resolutions. The source stays in place. Destination textures start unfinished. Use **Undo** in the destination to recover a replaced PNG and its previous metadata. For a ZIP destination, choose **Save ZIP** when ready.
+
 ## Import and reopen
 
 Choose **Import** and select a Java ZIP or a folder containing pack.mcmeta. Choose the Java version the pack was made for. Packsmith retains the existing metadata, models and credits. Choosing a different game version changes the reference library and does not convert an imported pack.

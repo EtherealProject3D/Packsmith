@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value as V, json};
 use std::{
     fs::{self, File},
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -30,12 +30,93 @@ fn valid_name(name: &str) -> Result<()> {
 }
 
 impl Studio {
+    /// Reuse project records (especially ZIP working copies) when a pack is
+    /// opened by its game path rather than by its private project.json.
+    pub fn open_pack(&mut self, version: usize) -> Result<V> {
+        let path = self
+            .source
+            .as_ref()
+            .context("Choose a pack folder or ZIP.")?
+            .clone();
+        if let Some(id) = self.existing_tab(&path) {
+            self.switch(&id)?;
+            return Ok(self.pack.as_ref().unwrap().overview());
+        }
+        let canonical = path.canonicalize()?;
+        let mut candidates = self.recent.clone();
+        if self.root.is_dir() {
+            for d in fs::read_dir(&self.root)?.flatten() {
+                if d.file_type()?.is_dir() && !candidates.contains(&d.path()) {
+                    candidates.push(d.path());
+                }
+            }
+        }
+        for dir in candidates {
+            if let Ok(bytes) = fs::read(dir.join("project.json"))
+                && let Ok(p) = serde_json::from_slice::<Project>(&bytes)
+                && let Some(saved) = p.archive.as_ref().or(p.live.as_ref())
+                && saved.canonicalize().is_ok_and(|r| r == canonical)
+                && (p.archive.is_none() || p.archive_stamp == stamp(&path))
+            {
+                self.open(dir)?;
+                return Ok(self.pack.as_ref().unwrap().overview());
+            }
+        }
+        let meta = if path.is_dir() {
+            metadata(&path)?
+        } else {
+            let mut zip = zip::ZipArchive::new(File::open(&path)?)?;
+            let root = archive_root(&zip)?;
+            serde_json::from_reader(
+                zip.by_name(&format!("{root}pack.mcmeta"))?
+                    .take(4 * 1024 * 1024),
+            )?
+        };
+        let detected = crate::migrate::format_of(&meta);
+        let ver = self
+            .versions
+            .get(version)
+            .or_else(|| {
+                self.versions
+                    .iter()
+                    .find(|v| Some((v.major, v.minor)) == detected)
+            })
+            .or_else(|| self.versions.first())
+            .context("Select a Minecraft Java client JAR first.")?
+            .clone();
+        let mods = self
+            .mods
+            .iter()
+            .find(|m| profile_destination(m).canonicalize().ok().as_deref() == canonical.parent())
+            .or_else(|| {
+                self.mods
+                    .iter()
+                    .find(|m| m.to_string_lossy().contains(&ver.id))
+            })
+            .cloned();
+        self.create_folder(&json!({"kind":"edit"}), Project::new(ver, mods))
+    }
+
     pub fn create_folder(&mut self, request: &V, mut project: Project) -> Result<V> {
         let kind = request["kind"]
             .as_str()
             .context("Choose a starting point.")?;
+        let mut conversion = None;
+        let export_dir;
+        let exported;
         let source = match kind {
-            "copy" | "edit" => Some(
+            "convert" if request["current"] == true => {
+                let active = self.pack.as_ref().context("Open a pack first.")?;
+                if let Some(live) = &active.p.live {
+                    Some(live)
+                } else {
+                    export_dir = tempfile::tempdir()?;
+                    exported = export_dir.path().join("pack.zip");
+                    active.export(&exported)?;
+                    Some(&exported)
+                }
+            }
+            "copy" | "edit" | "convert" => Some(
                 self.source
                     .as_ref()
                     .context("Choose a folder or ZIP first.")?,
@@ -139,8 +220,19 @@ impl Studio {
                     .apply_format(value["pack"].as_object_mut().unwrap());
                 value
             };
+            if kind == "convert" {
+                let report =
+                    crate::migrate::convert(&live, &mut meta, &project.version, &self.versions)?;
+                atomic(
+                    &state.path().join("conversion.json"),
+                    &serde_json::to_vec_pretty(&report)?,
+                )?;
+                conversion = Some(report);
+            }
             if source.is_none() || !project.description.is_empty() {
                 meta["pack"]["description"] = json!(project.description);
+            }
+            if source.is_none() || !project.description.is_empty() || kind == "convert" {
                 atomic(
                     &live.join("pack.mcmeta"),
                     &serde_json::to_vec_pretty(&meta)?,
@@ -175,7 +267,11 @@ impl Studio {
             .context("Could not finish saving the Packsmith project")?;
         pack.dir = private;
         self.activate(pack)?;
-        Ok(self.pack.as_ref().unwrap().overview())
+        let mut overview = self.pack.as_ref().unwrap().overview();
+        if let Some(report) = conversion {
+            overview["report"] = report;
+        }
+        Ok(overview)
     }
 }
 

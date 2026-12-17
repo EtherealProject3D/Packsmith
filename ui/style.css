@@ -91,6 +91,20 @@ img,canvas,.face{image-rendering:pixelated}
 .status.missing{background:#30363d;color:#ccd4db}
 .cleanupNote{color:#f8ca83}
 .slotNote{font-size:13px;margin-bottom:12px;color:var(--accent)}
+.textureTitle{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.textureTitle h2{min-width:0}
+#useIn{flex:none;padding:0 10px;min-height:32px;font-size:13px;color:var(--accent)}
+#useIn svg{width:15px}
+.destinations,.reportList{max-height:34vh;overflow:auto}
+dialog label.destination{display:flex;align-items:center;gap:12px;margin:6px 0;padding:12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+dialog label.destination:has(input:checked){background:#20332e;border-color:#477966}
+dialog .destination input{flex:none;width:16px;height:16px;accent-color:var(--accent);padding:0;margin:0}
+.destination strong{color:var(--text);font-size:14px}
+.destination small{display:block;font-size:12px;font-weight:400;margin-top:4px}
+.destination .available{color:var(--accent)}
+.reportList{font:12px/1.5 Consolas,monospace;color:#c6cdd4;overflow-wrap:anywhere;user-select:text}
+.reportList div{padding:6px 0;border-bottom:1px solid var(--line)}
+dialog summary{cursor:pointer;margin:14px 0;color:var(--accent)}
 aside{border-left:1px solid var(--line);padding:18px 23px 25px;overflow-y:auto;min-width:0}
 aside>.row:first-child{margin:0 0 13px}
 aside>.row:first-child button{margin-right:-7px}
@@ -156,6 +170,7 @@ dialog.wizard{width:575px;padding:22px 25px}
 .choices button{flex:1;min-height:41px;background:transparent;color:var(--muted);border-color:transparent}
 .choices button:hover{color:white}
 .choices button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:#365a4d}
+.choices:has([data-kind="convert"]) button{flex:auto;padding:0 8px;gap:6px;font-size:13px}
 .wizard #explanation{min-height:40px;margin:6px 0 12px}
 .wizard .row{align-items:end}
 .wizard .row button{min-height:39px}
@@ -207,3 +222,5 @@ body{grid-template-rows:64px 42px 50px minmax(0,1fr) 34px}
 #batch p{margin:3px 0}
 #scaleHelp{font-size:12px;color:var(--muted);margin:8px 0}
 @media(max-height:800px){body{grid-template-rows:55px 38px 42px minmax(0,1fr) 30px}.projectTab{height:30px}}
+@media(max-width:1260px){header{gap:6px}header button{padding:0 9px}header button i{display:none}#project{max-width:17vw}}
+@media(max-width:1010px){header{padding:0 10px}header .divider{display:none}header button{font-size:13px;padding:0 7px}#project{font-size:13px;max-width:14vw}}

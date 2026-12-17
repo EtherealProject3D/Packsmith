@@ -1,9 +1,11 @@
 #![windows_subsystem = "windows"]
 mod desktop;
 mod folders;
+mod migrate;
 mod pack;
 #[cfg(test)]
 mod tests;
+mod transfer;
 mod upscale;
 use anyhow::{Context, Result, bail, ensure};
 use desktop::{Editor, reveal, working_png};
@@ -101,6 +103,11 @@ impl Studio {
         Ok(())
     }
     fn activate(&mut self, pack: Pack) -> Result<()> {
+        if let Some(current) = &self.pack
+            && !current.dir.exists()
+        {
+            current.save()?;
+        }
         if let Some(previous) = self.pack.replace(pack) {
             self.parked.insert(previous.dir.clone(), previous);
         }
@@ -191,6 +198,15 @@ impl Studio {
                 );
             }
             "catalog" => return Ok(self.catalog()),
+            "openPack" => return self.open_pack(idx("version")),
+            "transferTargets" => return self.transfer_targets(key),
+            "transfer" => return self.transfer(key, &v),
+            "conversionReport" => {
+                let p = self.pack.as_ref().context("Open a pack first.")?;
+                return Ok(serde_json::from_slice(&fs::read(
+                    p.dir.join("conversion.json"),
+                )?)?);
+            }
             "switchTab" => {
                 self.switch(Path::new(field("to")))?;
                 return Ok(self.pack.as_ref().unwrap().overview());

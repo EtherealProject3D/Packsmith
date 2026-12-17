@@ -16,8 +16,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 pub struct Version {
     pub jar: PathBuf,
     pub id: String,
-    major: u64,
-    minor: u64,
+    pub(crate) major: u64,
+    pub(crate) minor: u64,
     built: String,
 }
 impl Version {
@@ -101,7 +101,7 @@ pub fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     tmp.persist(path)?;
     Ok(())
 }
-fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().context("Missing directory")?;
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
@@ -109,14 +109,14 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     tmp.persist_noclobber(path)?;
     Ok(())
 }
-fn read_sidecar(path: &Path) -> Result<Option<Vec<u8>>> {
+pub(crate) fn read_sidecar(path: &Path) -> Result<Option<Vec<u8>>> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
-fn set_sidecar(path: &Path, meta: Option<&[u8]>) -> Result<()> {
+pub(crate) fn set_sidecar(path: &Path, meta: Option<&[u8]>) -> Result<()> {
     if let Some(bytes) = meta {
         atomic(path, bytes)?;
     } else if path.try_exists()? {
@@ -172,6 +172,16 @@ pub(crate) fn metadata(dir: &Path) -> Result<V> {
     ensure!(val["pack"].is_object(), "No pack section in pack.mcmeta.");
     Ok(val)
 }
+pub(crate) fn archive_root(zip: &ZipArchive<File>) -> Result<String> {
+    Ok(zip
+        .file_names()
+        .flatten()
+        .filter(|k| *k == "pack.mcmeta" || k.ends_with("/pack.mcmeta"))
+        .min_by_key(|k| k.len())
+        .context("This ZIP has no pack.mcmeta.")?
+        .trim_end_matches("pack.mcmeta")
+        .to_owned())
+}
 pub fn import(src: &Path, out: &Path) -> Result<V> {
     let mut total = 0u64;
     let mut copy = |key: &str, reader: &mut dyn Read, len: u64| -> Result<()> {
@@ -203,14 +213,7 @@ pub fn import(src: &Path, out: &Path) -> Result<V> {
         }
     } else {
         let mut zip = ZipArchive::new(File::open(src)?)?;
-        let root = zip
-            .file_names()
-            .flatten()
-            .filter(|k| *k == "pack.mcmeta" || k.ends_with("/pack.mcmeta"))
-            .min_by_key(|k| k.len())
-            .context("This ZIP has no pack.mcmeta.")?
-            .trim_end_matches("pack.mcmeta")
-            .to_owned();
+        let root = archive_root(&zip)?;
         for i in 0..zip.len() {
             let mut e = zip.by_index(i)?;
             if e.is_dir() {
@@ -235,6 +238,7 @@ pub struct SavedTexture {
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default)]
 pub struct Status {
+    pub undo_pair: bool,
     pub loaded_scale: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub before_source: Option<SavedTexture>,
@@ -431,7 +435,7 @@ impl Asset {
     fn vanilla(&self, key: &str) -> bool {
         !self.modded && !self.bytes.is_empty() && key.starts_with("assets/minecraft/textures/")
     }
-    fn set_meta(&mut self, meta: Option<Vec<u8>>) {
+    pub(crate) fn set_meta(&mut self, meta: Option<Vec<u8>>) {
         self.animated = meta
             .as_deref()
             .and_then(|m| serde_json::from_slice::<V>(m).ok())
@@ -517,7 +521,10 @@ impl Pack {
                 }
             }
             for (k, a) in &mut assets {
-                a.stamp = stamp(&dir.join("Work").join(k))
+                a.stamp = stamp(&dir.join("Work").join(k));
+                if a.stamp != 0 {
+                    a.set_meta(read_sidecar(&dir.join("Work").join(format!("{k}.mcmeta")))?);
+                }
             }
         } else {
             for (key, s) in &mut p.states {
@@ -562,6 +569,7 @@ impl Pack {
     }
     pub fn overview(&self) -> V {
         json!({"id":self.dir,"items":self.assets.keys().map(|k|self.item(k)).collect::<Vec<_>>(),"name":self.p.name,
+          "converted":self.dir.join("conversion.json").is_file(),
           "description":self.p.description,"version":self.p.version,"resolution":self.p.resolution,
           "mods":self.p.mods,"folder":self.p.live.as_ref().unwrap_or(&self.dir),"live":self.p.live.is_some(),
           "archive":self.p.archive,"blank":self.p.blank,"warnings":self.warnings,"icon":self.icon_path().exists()||self.dir.join("Source/pack.png").exists()})
@@ -752,6 +760,9 @@ impl Pack {
         match op {
             "loadVanilla" | "loadMod" => return self.load_source(k, op == "loadMod"),
             "restoreSaved" => return self.restore_saved(k),
+            "undo" if self.p.states.get(k).is_some_and(|s| s.undo_pair) => {
+                return self.undo_transfer(k);
+            }
             "favorite" => {
                 let s = self.p.states.entry(k.into()).or_default();
                 s.favorite = !s.favorite;
@@ -852,6 +863,7 @@ impl Pack {
                     let expanded = op == "restore" && restore_scale > 1;
                     self.assets.get_mut(k).unwrap().stamp = rev;
                     let state = self.p.states.entry(k.into()).or_default();
+                    state.undo_pair = false;
                     state.upscaled = expanded;
                     state.prepared = if op == "prepare" || op == "restore" {
                         rev
@@ -889,6 +901,7 @@ impl Pack {
                                 && previous != data
                             {
                                 atomic(&self.dir.join("Backup").join(key), &previous)?;
+                                s.undo_pair = false;
                             }
                             atomic(&last, &data)?;
                         } else {

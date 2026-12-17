@@ -266,6 +266,11 @@ $('grid').onclick=e=>{
  choose(i,e.ctrlKey,e.shiftKey);
  if(!e.ctrlKey&&!e.shiftKey&&e.target.closest('.loadSlot'))return change(sourceAction(items[i]),[items[i]]);
 };
+$('grid').oncontextmenu=e=>{
+ const card=e.target.closest('.card');if(!card||busy||modal.open)return;
+ e.preventDefault();const i=+card.dataset.index;
+ choose(i,false,false);useIn(items[i]);
+};
 document.onkeydown=e=>{
  if(modal.open||busy||!pack)return;
  if(e.ctrlKey&&e.key==='Tab'){
@@ -299,7 +304,8 @@ function preview(){
  const needsSettings=multi?prepare.some(x=>!x.rev&&!x.pruned&&!x.excluded):!t.rev&&!t.excluded&&!t.pruned;
  const saved=t.excluded||t.pruned;
  target=pack.resolution;method=pack.blank?'blank':t.imported?'original':'pixel';
- $('info').innerHTML='<h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
+ $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
+ (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
  (!multi&&!t.included?'<div class="slotNote">'+(saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
  (!multi&&(t.canVanilla||t.canMod)?btn(sourceAction(t),sourceLabel(t)+' · '+pack.resolution+'×','full vanillaButton','plus'):'')+
  '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
@@ -503,6 +509,7 @@ async function change(op,list=[...selection],openAfter=false){
 $('info').onclick=async e=>{
  const op=e.target.closest('button')?.id;if(!op)return;
  if(op==='editorChoice')return editorChoice();
+ if(op==='useIn')return useIn(active);
  if(op==='restoreSaved')return confirmAction('Restore saved PNG?','Replace the working PNG and its metadata with the saved copy. This discards changes made to this working PNG.',()=>change(op,[active]));
  if(op==='markDone')return change(op,[...selection].filter(t=>t.included&&!t.done));
  if(op==='remove'){
@@ -557,6 +564,82 @@ function confirmAction(title,text,ok){
  $('cancel').onclick=()=>modal.close();$('confirm').onclick=()=>{modal.close();ok()};
 }
 const shortPath=s=>s.split('\\').at(-1);
+async function useIn(t){
+ if(!t||!pack||busy)return;
+ const key=t.k,targets=await wait('Checking open projects…',()=>rpc('transferTargets',{key}));
+ if(!targets)return;
+ if(!targets.length){
+  dialog('Use in another project','<p>Open a second pack in a tab, then return here and choose Use in…</p>'+btn('another','Open pack','primary full','folder'));
+  $('another').onclick=openPack;return;
+ }
+ const kind=t.included?'Working PNG':t.excluded||t.pruned?'Saved PNG':'Reference PNG';
+ dialog('Use '+t.name+' in…','<p>'+kind+' from <strong>'+esc(pack.name)+'</strong>. The source stays unchanged. Copies keep their dimensions and animation metadata.</p>'+
+  '<div class="path">'+esc(key)+'</div><div class="destinations">'+targets.map((p,i)=>
+    '<label class="destination"><input type="checkbox" value="'+i+'" '+(p.check.unavailable?'disabled':'')+'><span><strong>'+esc(p.name)+'</strong> · Java '+esc(p.version)+
+    '<small>'+esc(p.folder)+'</small>'+(p.key!==key?'<small>New path · '+esc(p.key)+'</small>':'')+
+    '<small class="'+(p.check.conflict||p.check.unavailable?'cleanupNote':'available')+'">'+(p.check.unavailable?'Destination unavailable':p.check.conflict?p.check.done?'Replace completed texture':'Replace existing texture or metadata':'Add texture')+
+    (p.archive?' · Save ZIP afterward':'')+'</small></span></label>').join('')+'</div>'+
+  '<label id="overwriteRow" class="destination" hidden><input id="overwrite" type="checkbox"><span>Replace existing files in the selected projects. Replaced textures become unfinished.</span></label>'+
+  '<div class="row actions">'+btn('cancel','Cancel')+btn('sendTexture','Copy texture','primary')+'</div>');
+ const checked=()=>[...modal.querySelectorAll('.destinations input:checked')].map(c=>targets[+c.value]);
+ function update(){
+  const list=checked(),existing=list.some(p=>p.check.conflict);
+  $('overwriteRow').hidden=!existing;
+  $('sendTexture').disabled=!list.length||existing&&!$('overwrite').checked;
+  $('sendTexture').textContent=list.length?'Copy to '+list.length+' project'+(list.length===1?'':'s'):'Copy texture';
+ }
+ modal.querySelector('.destinations').onchange=()=>{$('overwrite').checked=false;update()};
+ $('overwrite').onchange=update;update();
+ $('cancel').onclick=()=>modal.close();
+ $('sendTexture').onclick=async()=>{
+  const chosen=checked().map(({id,key,check})=>({id,key,check,replace:check.conflict&&$('overwrite').checked}));
+  modal.close();
+  await wait('Copying texture…',async()=>{
+   const r=await rpc('transfer',{key,targets:chosen});
+   if(r.errors.length)throw Error(num(r.copied.length)+' copied. '+r.errors.join('\n'));
+   toast(t.name+' copied to '+r.copied.join(', ')+'.');
+  });
+ };
+}
+async function openPack(){
+ cat=await rpc('catalog');
+ dialog('Open resource pack','<p>Open a folder in place or work on a ZIP until you choose Save ZIP. Existing projects reopen with their saved settings.</p>'+
+  '<div class="row">'+btn('openFolderNow','Open folder','primary','folder')+btn('openZipNow','Open ZIP','','import')+btn('openProjectNow','Project file')+'</div>'+
+  '<div class="row"><label>Java reference for new tabs<select id="reference"></select></label>'+btn('browseClient','Browse JAR')+'</div>'+
+  '<p>Auto matches the pack format to an installed client, falling back to the newest installed version.</p>'+
+  btn('convertOther','Convert an older pack…','full','layers'));
+ function clients(){
+  $('reference').innerHTML='<option value="-1">Auto · match pack format</option>'+cat.versions.map((v,i)=>'<option value="'+i+'">Java '+esc(v.id)+'</option>').join('');
+  $('openFolderNow').disabled=$('openZipNow').disabled=!cat.versions.length;
+ }
+ clients();
+ $('browseClient').onclick=async()=>{const r=await rpc('pick',{mode:'jar'});if(r){cat=r.catalog;clients();$('reference').value=cat.versions.length-1}};
+ $('convertOther').onclick=()=>wizard('convert');
+ for(const [id,mode] of [['openFolderNow','folder'],['openZipNow','zip'],['openProjectNow','project']]){
+  $(id).onclick=async()=>{
+   const version=+$('reference').value;
+   const controls=[...modal.querySelectorAll('button,select')].filter(b=>!b.disabled);
+   controls.forEach(b=>b.disabled=true);modal.oncancel=e=>e.preventDefault();
+   const button=$(id),label=button.innerHTML;
+   try{
+    if(mode!=='project'&&!(await rpc('pick',{mode})))return;
+    button.textContent='Opening…';
+    const result=await rpc(mode==='project'?'open':'openPack',{version});
+    if(result){load(result);toast('Opened '+result.name+' · Java '+result.version.id)}
+   } finally{button.innerHTML=label;controls.forEach(b=>b.disabled=false);modal.oncancel=null}
+  };
+ }
+}
+function conversionReport(r){
+ const moved=Object.entries(r.moved),fmt=f=>f?f.join('.'):'Unknown';
+ dialog('Conversion report','<p>Java '+esc(r.version)+' · Format '+esc(fmt(r.from))+' → '+esc(fmt(r.to))+'</p>'+
+  '<div class="data">Texture paths updated<strong>'+num(moved.length)+'</strong></div><div class="data">Model files updated<strong>'+num(r.models)+'</strong></div>'+
+  '<p>Converted a separate copy. Test it in Minecraft, especially custom models, UI sheets and mod assets.</p>'+
+  (r.review.length?'<h3>Review ('+num(r.review.length)+')</h3><div class="reportList">'+r.review.map(s=>'<div>'+esc(s)+'</div>').join('')+'</div>':'')+
+  (moved.length?'<details><summary>Updated paths</summary><div class="reportList">'+moved.map(([a,b])=>'<div>'+esc(a)+' → '+esc(b)+'</div>').join('')+'</div></details>':'')+
+  '<div class="row actions">'+btn('reportDone','Done','primary')+'</div>');
+ $('reportDone').onclick=()=>modal.close();
+}
 function sourceFields(version,profile){
  $('versions').innerHTML=cat.versions.map((v,i)=>'<option value="'+i+'">Java '+esc(v.id)+' · Format '+v.major+(v.minor?'.'+v.minor:'')+'</option>').join('');
  $('versions').value=version;
@@ -565,21 +648,22 @@ function sourceFields(version,profile){
 }
 async function wizard(type){
  cat=await rpc('catalog');
- const edit=type==='settings',imp=type==='import';
- let source='',custom='',iconSet=false,isZip=false,kind=edit?'settings':imp?'copy':'blank';
+ const edit=type==='settings',current=type==='current',imp=['import','convert','current'].includes(type);
+ let source=current?pack.folder:'',custom='',iconSet=false,isZip=false,kind=edit?'settings':current||type==='convert'?'convert':imp?'copy':'blank';
+ let suggested='';
  const option=(value,label,symbol)=>'<button type="button" data-kind="'+value+'">'+icon(symbol)+label+'</button>';
- const choices=imp?option('copy','Create from import','layers')+option('edit','Edit original','edit'):
+ const choices=current?'':imp?option('copy','Create from import','layers')+option('edit','Edit original','edit')+option('convert','Convert','cube'):
     option('blank','Blank canvas','image')+option('vanilla','Vanilla textures','cube');
- dialog(edit?'Project settings':imp?'Import resource pack':'Create a resource pack',
+ dialog(edit?'Project settings':current?'Convert current pack':imp?'Import or convert a pack':'Create a resource pack',
  (edit?'<p>Changes apply to future preparations. Existing PNGs keep their dimensions.</p>':
- '<div id="choices" class="choices">'+choices+'</div><p id="explanation"></p>')+
- (imp?'<div class="row">'+btn('zip','Choose ZIP','','import')+btn('folderPicker','Choose folder','','folder')+'</div><div id="source" class="path"></div>':'')+
+ '<div id="choices" class="choices" '+(current?'hidden':'')+'>'+choices+'</div><p id="explanation"></p>')+
+ (current?'<div class="path">'+esc(pack.name)+' · '+esc(pack.archive||source)+'</div>':imp?'<div class="row">'+btn('zip','Choose ZIP','','import')+btn('folderPicker','Choose folder','','folder')+'</div><div id="source" class="path"></div>':'')+
  '<div id="packDetails"><label>'+(edit?'Project display name':'Pack folder name')+'<input id="name" maxlength="80" placeholder="My Resource Pack" value="'+esc(edit?pack.name:'')+'"></label>'+
  '<label>Description<input id="desc" maxlength="256" placeholder="'+(imp?'Keep imported description':'Shown in Minecraft')+'" value="'+esc(edit?pack.description:'')+'"></label></div>'+
- (!edit?'<div class="row"><label>Minecraft version<select id="versions"></select></label>'+btn('jar','Browse JAR')+'</div>'+
+ (!edit?'<div class="row"><label><span id="versionTitle">Minecraft version</span><select id="versions"></select></label>'+btn('jar','Browse JAR')+'</div>'+
  '<div class="row"><label id="profileLabel">Game profile<select id="profile"></select></label>'+btn('browseMods','Browse mods')+'</div>'+
  '<label class="check"><input type="checkbox" checked id="withMods">Show this profile’s mod textures in the Mods tab</label>':'')+
- '<div class="row"><label id="resLabel"><span>Base resolution</span><select id="target">'+resolution(edit?pack.resolution:16)+'</select></label>'+btn('icon','<span>Choose pack icon</span>','','image')+'</div>'+
+ '<div class="row"><label id="resLabel"><span>Base resolution</span><select id="target">'+resolution(edit||current?pack.resolution:16)+'</select></label>'+btn('icon','<span>Choose pack icon</span>','','image')+'</div>'+
  '<p id="scaleHelp" hidden></p>'+
  (edit?'<div class="path">'+esc(pack.archive||pack.folder)+'</div>':
  '<div id="where"><div class="row"><strong id="locationTitle">Resource pack folder</strong><div class="space"></div>'+btn('resetLocation','Use profile','bare')+btn('location','Change…','bare','folder')+'</div><div id="destination" class="path"></div></div>')+
@@ -587,7 +671,7 @@ async function wizard(type){
  '<div class="row actions">'+btn('cancel','Cancel')+btn('create',edit?'Save changes':'Create pack','primary')+'</div>');
  modal.classList.add('wizard');
  $('cancel').onclick=()=>modal.close();
- const action=()=>edit?'Save changes':kind==='edit'?(isZip?'Open ZIP for editing':'Edit original folder'):kind==='copy'?'Create copy':'Create pack';
+ const action=()=>edit?'Save changes':kind==='convert'?'Convert a copy':kind==='edit'?(isZip?'Open ZIP for editing':'Edit original folder'):kind==='copy'?'Create copy':'Create pack';
  function destination(){
   const parent=custom||cat.destinations[+$('profile').value]||cat.defaultFolder;
   return parent+'\\'+($('name').value.trim()||'Your pack name');
@@ -595,9 +679,16 @@ async function wizard(type){
  function update(){
   if(edit)return;
   const direct=kind==='edit',blank=kind==='blank';
+  $('versionTitle').textContent=kind==='convert'?'Target Minecraft version':'Minecraft version';
+  if(imp&&source&&(!$('name').value||$('name').value===suggested)&&!direct){
+   const suffix=kind==='convert'?' - Java '+(cat.versions[+$('versions').value]?.id||'Converted'):' Copy';
+   suggested=(current?pack.name:shortPath(source)).replace(/\.zip$/i,'').slice(0,80-suffix.length)+suffix;
+   $('name').value=suggested;
+  }
   for(const b of $('choices').children)b.setAttribute('aria-pressed',b.dataset.kind===kind);
   $('explanation').textContent=blank?'Start empty. Pick a base resolution, then prepare only the transparent textures you want to draw.':
    kind==='vanilla'?'Start with every vanilla texture. Nearest-neighbor scaling keeps the pixel edges sharp. Mod textures stay in the library until you add them.':
+   kind==='convert'?'Create a separate folder for the target version. Update pack format, known texture paths and matching model references. Unmatched files stay in the copy for review.':
    !direct?'Copy all pack files into a new folder. Your original folder or ZIP stays unchanged.':
    isZip?'Edit an unpacked working copy. Save ZIP updates the original archive after confirmation and keeps a backup.':
    'Changes go directly into the selected pack folder. Choose Create from import if you want to keep the original untouched.';
@@ -649,20 +740,20 @@ async function wizard(type){
    else if(m==='location')custom=r.path;
    else{
     source=r.path;isZip=m==='zip';$('source').textContent=source;
-    $('name').value=shortPath(source).replace(/\.zip$/i,'').slice(0,73)+' Copy';
+    $('name').value='';
    }
    update();
   };
  }
  $('create').onclick=async()=>{
   const profile=edit?-1:+$('profile').value;
-  const body={kind,name:$('name').value.trim(),desc:$('desc').value,version:$('versions')?.selectedIndex,
+  const body={kind,current,name:$('name').value.trim(),desc:$('desc').value,version:$('versions')?.selectedIndex,
    profile,mods:!edit&&$('withMods').checked?profile:-1,res:+$('target').value,custom:!!custom,icon:iconSet&&kind!=='edit'};
   if(kind!=='edit'&&!body.name)throw Error('Enter a pack name.');
   if(!body.res)throw Error('Choose a base resolution.');
   const controls=[...modal.querySelectorAll('button,input,select')].filter(el=>!el.disabled);
   controls.forEach(el=>el.disabled=true);
-  $('create').textContent=kind==='vanilla'?(body.res===16?'Copying textures…':'Upscaling textures…'):edit?'Saving…':'Reading pack files…';
+  $('create').textContent=kind==='vanilla'?(body.res===16?'Copying textures…':'Upscaling textures…'):kind==='convert'?'Converting…':edit?'Saving…':'Reading pack files…';
   const batch=$('batch'),cancel=$('cancel'),bar=$('batchBar'),label=$('batchLabel');
   const dismiss=cancel.onclick;
   let polling;
@@ -683,7 +774,8 @@ async function wizard(type){
   try{
    const result=await rpc(edit?'settings':'create',body);
    load(result);
-   if(!edit)toast(kind==='edit'?(isZip?'ZIP opened. Save ZIP when ready.':'Editing the original folder.'):kind==='vanilla'?num(result.items.filter(t=>t.included).length)+' vanilla textures at '+body.res+'×.':'Pack folder ready.');
+   if(result.report)conversionReport(result.report);
+   else if(!edit)toast(kind==='edit'?(isZip?'ZIP opened. Save ZIP when ready.':'Editing the original folder.'):kind==='vanilla'?num(result.items.filter(t=>t.included).length)+' vanilla textures at '+body.res+'×.':'Pack folder ready.');
   }finally{
    clearInterval(polling);batch.hidden=true;cancel.onclick=dismiss;
    modal.oncancel=null;
@@ -701,13 +793,19 @@ $('saveArchive').onclick=()=>confirmAction('Update the original ZIP?',
   });
  });
 $('new').onclick=()=>wizard('new');$('import').onclick=()=>wizard('import');$('settings').onclick=()=>wizard(pack?'settings':'new');
+$('openPack').onclick=openPack;
 $('project').onclick=async()=>{
  cat=await rpc('catalog');
- dialog('Projects','<div class="row">'+btn('newProject','New pack','','plus')+btn('importProject','Import','','import')+btn('open','Open project','','folder')+'</div>'+
+ dialog('Projects','<div class="row">'+btn('newProject','New pack','','plus')+btn('openAnother','Open pack','','folder')+btn('importProject','Import','','import')+'</div>'+
+ btn('open','Open Packsmith project…','full','folder')+
  (pack?'<h3>'+esc(pack.name)+'</h3><div class="row">'+btn('prefs','Settings','','edit')+btn('show','Project folder','','folder')+'</div>':'')+
+ (pack?btn('convertCurrent','Convert current pack…','full','layers')+(pack.converted?btn('showReport','Conversion report','full','check'):''):'')+
  btn('projectEditor','<span>Default editor &nbsp; · &nbsp; '+esc(cat.editor.label)+'</span>','full','edit')+
  '<h3>Recent projects</h3>'+ (cat.recent.map((p,i)=>btn('open'+i,'<span>'+esc(shortPath(p))+'</span>','full','folder')).join('')||'<p>Projects appear here after you save or prepare a texture.</p>'));
  $('newProject').onclick=$('new').onclick;$('importProject').onclick=$('import').onclick;
+ $('openAnother').onclick=openPack;
+ if(pack)$('convertCurrent').onclick=()=>wizard('current');
+ if(pack?.converted)$('showReport').onclick=async()=>conversionReport(await rpc('conversionReport'));
  $('projectEditor').onclick=editorChoice;
  if(pack){$('prefs').onclick=$('settings').onclick;$('show').onclick=()=>rpc('folder')}
  for(const [idx,id] of [[-1,'open'],...cat.recent.map((p,i)=>[i,'open'+i])]){

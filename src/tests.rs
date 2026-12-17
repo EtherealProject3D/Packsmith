@@ -531,6 +531,232 @@ fn cleanup_does_not_overwrite_external_files_or_restore_manual_exclusions() -> R
 }
 
 #[test]
+fn open_directly_reuses_folder_and_zip_work_without_rewriting_originals() -> Result<()> {
+    let tmp = tempdir()?;
+    let base = tmp.path();
+    let root = base.join("Private");
+    let jar = client(base)?;
+    let zip = base.join("Direct.zip");
+    let folder = base.join("Direct");
+    let meta = br#"{"pack":{"description":"hello","min_format":[97,1],"max_format":[97,1]}}"#;
+    let png = sample(32, 32)?;
+    archive(
+        &zip,
+        &[
+            ("folder/pack.mcmeta", meta),
+            (&format!("folder/{STONE}"), &png),
+        ],
+    )?;
+    let original = fs::read(&zip)?;
+    fs::create_dir(&folder)?;
+    import(&zip, &folder)?;
+    let mut studio = Studio::new(root.clone());
+    studio.versions = vec![jar];
+    studio.source = Some(folder.clone());
+    let direct = studio.call(json!({"op":"openPack"}))?;
+    assert_eq!(direct["folder"], json!(folder));
+    assert_eq!(studio.call(json!({"op":"openPack"}))?["id"], direct["id"]);
+    assert_eq!(fs::read(folder.join("pack.mcmeta"))?, meta);
+    assert_eq!(fs::read(folder.join(STONE))?, png);
+    assert_eq!(files(&folder)?.len(), 2);
+    studio.source = Some(zip.clone());
+    let z = studio.call(json!({"op":"openPack"}))?;
+    let replacement = sample(20, 20)?;
+    studio
+        .pack
+        .as_mut()
+        .unwrap()
+        .change(STONE, "replace", "", 16, Some(&replacement))?;
+    studio.pack.as_ref().unwrap().save()?;
+    assert_eq!(studio.parked.len(), 1);
+    drop(studio);
+    let mut again = Studio::new(root);
+    again.source = Some(zip.clone());
+    let reopened = again.call(json!({"op":"openPack"}))?;
+    assert_eq!(reopened["id"], z["id"]);
+    assert_eq!(
+        again.pack.as_ref().unwrap().bytes(STONE, false)?,
+        replacement
+    );
+    assert_eq!(fs::read(zip)?, original);
+    Ok(())
+}
+
+#[test]
+fn copy_between_tabs_preserves_source_handles_conflicts_and_undo() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut studio = Studio::new(tmp.path().join("Private"));
+    studio.location = Some(tmp.path().join("live"));
+    studio.versions = vec![client(tmp.path())?];
+    let mut tabs = vec![];
+    for name in ["A", "B", "C"] {
+        let r = studio.call(
+            json!({"op":"create","name":name,"kind":"blank","version":0,"res":16,"custom":true}),
+        )?;
+        tabs.push(r["id"].clone());
+        if name == "A" {
+            studio.call(json!({"op":"prepare","keys":[STONE],"mode":"pixel","res":64}))?;
+            studio.call(json!({"op":"done","keys":[STONE]}))?;
+        }
+    }
+    let p = studio.pack.as_mut().unwrap();
+    let png = sample(32, 64)?;
+    let side = format!("{STONE}.mcmeta");
+    let anim = br#"{"animation":{"frametime":3}}"#;
+    p.change(STONE, "replace", "", 16, Some(&png))?;
+    atomic(&p.work(&side), anim)?;
+    let mut plans = studio.call(json!({"op":"transferTargets","key":STONE}))?;
+    assert_eq!(plans[0]["check"]["done"], true);
+    assert_eq!(plans[1]["check"]["conflict"], false);
+    let send = |plans: &V| json!({"op":"transfer","key":STONE,"targets":plans,"project":tabs[2]});
+    assert!(studio.call(send(&plans)).is_err());
+    assert!(!tmp.path().join("live/B").join(STONE).exists());
+    plans[0]["replace"] = json!(true);
+    let file = studio.pack.as_ref().unwrap().work(STONE);
+    let moved = tmp.path().join("moved.png");
+    fs::rename(&file, &moved)?;
+    assert!(
+        studio
+            .call(send(&plans))
+            .unwrap_err()
+            .to_string()
+            .contains("Source PNG disappeared")
+    );
+    assert!(!tmp.path().join("live/B").join(STONE).exists());
+    fs::rename(&moved, &file)?;
+    let r = studio.call(send(&plans))?;
+    assert_eq!(r["errors"], json!([]));
+    assert_eq!(r["copied"], json!(["A", "B"]));
+    assert_eq!(studio.pack.as_ref().unwrap().bytes(STONE, false)?, png);
+    assert!(studio.call(send(&plans)).is_err());
+    for id in &tabs[..2] {
+        studio.call(json!({"op":"switchTab","to":id}))?;
+        let p = studio.pack.as_ref().unwrap();
+        assert_eq!(p.bytes(STONE, false)?, png);
+        assert_eq!(fs::read(p.work(&side))?, anim);
+        assert_eq!(p.item(STONE)["done"], false);
+        assert_eq!(p.item(STONE)["animated"], true);
+    }
+    studio.call(json!({"op":"switchTab","to":tabs[0]}))?;
+    let p = studio.pack.as_mut().unwrap();
+    p.change(STONE, "undo", "", 16, None)?;
+    assert_eq!(decode(&p.bytes(STONE, false)?)?.width(), 64);
+    assert!(!p.work(&side).exists());
+    p.change(STONE, "undo", "", 16, None)?;
+    assert_eq!(p.bytes(STONE, false)?, png);
+    assert_eq!(fs::read(p.work(&side))?, anim);
+    Ok(())
+}
+
+#[test]
+fn conversion_maps_old_paths_rewrites_refs_and_reports_uncertain_files() -> Result<()> {
+    let tmp = tempdir()?;
+    let base = tmp.path();
+    let mut studio = Studio::new(base.join("Private"));
+    let old = base.join("Old.zip");
+    let target = base.join("New.jar");
+    let oldclient = base.join("Previous.jar");
+    let glass = "assets/minecraft/textures/blocks/glass_silver.png";
+    let dest = "assets/minecraft/textures/block/light_gray_stained_glass.png";
+    let mystery = "assets/minecraft/textures/entity/old_name.png";
+    let renamed = "assets/minecraft/textures/entity/new_name.png";
+    let unrecognized = "assets/minecraft/textures/gui/unknown.png";
+    let conflict = "assets/minecraft/textures/blocks/stone.png";
+    let png = sample(32, 32)?;
+    let side = br#"{"animation":{}}"#;
+    archive(
+        &oldclient,
+        &[
+            (
+                "version.json",
+                br#"{"id":"old","pack_version":{"resource":3}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+            (mystery, &sample(7, 7)?),
+        ],
+    )?;
+    archive(
+        &target,
+        &[
+            (
+                "version.json",
+                br#"{"id":"new","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+            (dest, &sample(9, 9)?),
+            (renamed, &sample(7, 7)?),
+        ],
+    )?;
+    archive(
+        &old,
+        &[
+            (
+                "pack.mcmeta",
+                br#"{"pack":{"pack_format":3,"description":{"text":"Original"}},"language":{}}"#,
+            ),
+            (glass, &png),
+            (&format!("{glass}.mcmeta"), side),
+            (mystery, &png),
+            (unrecognized, &png),
+            (
+                MODEL,
+                br##"{"textures":{"all":"minecraft:blocks/glass_silver","particle":"#all"}}"##,
+            ),
+            (STONE, &sample(16, 16)?),
+            (conflict, &png),
+            (MOD, &png),
+            ("credits.txt", b"Credit"),
+        ],
+    )?;
+    let original = fs::read(&old)?;
+    studio.location = Some(base.join("live"));
+    studio.versions = vec![inspect(&target)?, inspect(&oldclient)?];
+    studio.source = Some(old.clone());
+    let opened = studio.call(json!({"op":"openPack"}))?;
+    assert_eq!(opened["version"]["id"], "old");
+    let result=studio.call(json!({"op":"create","kind":"convert","current":true,"custom":true,"name":"Updated","version":0}))?;
+    let report = studio.call(json!({"op":"conversionReport"}))?;
+    assert_eq!(result["report"], report);
+    assert_eq!(report["moved"][glass], dest);
+    assert_eq!(report["moved"][mystery], renamed);
+    assert_eq!(report["models"], 1);
+    assert_eq!(report["review"].as_array().unwrap().len(), 2);
+    let live = base.join("live/Updated");
+    assert_eq!(fs::read(live.join(dest))?, png);
+    assert_eq!(fs::read(live.join(format!("{dest}.mcmeta")))?, side);
+    assert!(!live.join(glass).exists());
+    for k in [unrecognized, conflict, renamed, MOD] {
+        assert_eq!(fs::read(live.join(k))?, png);
+    }
+    assert_eq!(fs::read(live.join(STONE))?, sample(16, 16)?);
+    assert_eq!(fs::read(live.join("credits.txt"))?, b"Credit");
+    let m = metadata(&live)?;
+    assert_eq!(m["pack"]["description"]["text"], "Original");
+    assert_eq!(m["pack"]["min_format"], json!([97, 1]));
+    assert_eq!(m["pack"]["max_format"], json!([97, 1]));
+    assert!(m["pack"].get("pack_format").is_none());
+    let model: V = serde_json::from_slice(&fs::read(live.join(MODEL))?)?;
+    assert_eq!(
+        model["textures"]["all"],
+        "minecraft:block/light_gray_stained_glass"
+    );
+    assert_eq!(model["textures"]["particle"], "#all");
+    assert_eq!(fs::read(&old)?, original);
+    let direct = studio.call(
+        json!({"op":"create","kind":"convert","custom":true,"name":"From ZIP","version":0}),
+    )?;
+    assert_eq!(direct["report"]["moved"][glass], dest);
+    assert!(
+        studio
+            .call(
+                json!({"op":"create","kind":"convert","custom":true,"name":"Updated","version":0})
+            )
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn rejects_escaping_archive_paths() -> Result<()> {
     let temp = tempdir()?;
     let path = temp.path().join("example.zip");
@@ -769,6 +995,61 @@ fn full_vanilla_folder() -> Result<()> {
     );
     Ok(())
 }
+#[test]
+#[ignore = "Checks a real upgrade in a temporary resourcepacks directory"]
+fn installed_upgrade() -> Result<()> {
+    let temp = tempdir()?;
+    let mut studio = Studio::new(temp.path().join("Private"));
+    studio.location = Some(temp.path().join("game/resourcepacks"));
+    let Some(older) = studio.versions.iter().position(|v| v.id == "1.21.5") else {
+        return Ok(());
+    };
+    let Some(newer) = studio.versions.iter().position(|v| v.id == "26.3") else {
+        return Ok(());
+    };
+    let info = studio.call(
+        json!({"op":"create","name":"Old","version":older,"custom":true,"kind":"vanilla","res":16}),
+    )?;
+    let path = PathBuf::from(info["folder"].as_str().unwrap());
+    let old = files(&path)?;
+    let result=studio.call(json!({"op":"create","name":"Upgraded","version":newer,"custom":true,"kind":"convert","current":true}))?;
+    let p = studio.pack.as_ref().unwrap();
+    let moves = result["report"]["moved"].as_object().unwrap();
+    assert_eq!(
+        moves["assets/minecraft/textures/block/chain.png"],
+        "assets/minecraft/textures/block/iron_chain.png"
+    );
+    let dest = p.p.live.as_ref().unwrap();
+    for file in &old {
+        if file == "pack.mcmeta" {
+            continue;
+        }
+        let base = file.trim_end_matches(".mcmeta");
+        let next = moves.get(base).and_then(V::as_str).unwrap_or(base);
+        assert_eq!(
+            fs::read(path.join(file))?,
+            fs::read(dest.join(format!("{next}{}", &file[base.len()..])))?
+        );
+    }
+    assert_eq!(files(dest)?.len(), old.len());
+    println!(
+        "Java 1.21.5 to 26.3: {} files, {} moved textures, {} review items",
+        old.len(),
+        moves.len(),
+        result["report"]["review"].as_array().unwrap().len()
+    );
+    println!(
+        "Review sample: {:?}",
+        result["report"]["review"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .take(12)
+            .collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
 #[test]
 #[ignore = "Uses locally installed Minecraft Java versions and Modrinth mods"]
 fn local_versions() -> Result<()> {

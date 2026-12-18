@@ -1500,3 +1500,43 @@ fn mod_source_roundtrip() -> Result<()> {
     assert_eq!(fs::read(root.join(STONE))?, sample(16, 16)?);
     Ok(())
 }
+fn blank_tab(studio: &mut Studio, name: &str, res: u32) -> Result<PathBuf> {
+    let r = studio.call(
+        json!({"op":"create","name":name,"kind":"blank","version":0,"res":res,"custom":true}),
+    )?;
+    Ok(PathBuf::from(r["id"].as_str().unwrap()))
+}
+#[test]
+fn mod_destinations_are_independent() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut studio = Studio::new(tmp.path().join("Private"));
+    studio.location = Some(tmp.path().join("live"));
+    studio.versions = vec![client(tmp.path())?];
+    let a = blank_tab(&mut studio, "A", 16)?;
+    let b = blank_tab(&mut studio, "B", 32)?;
+    let root = tmp.path().join("resources");
+    atomic(&root.join(MOD), &sample(16, 16)?)?;
+    atomic(&root.join(SIDE), b"{}")?;
+    let r = studio.open_mod(&root)?;
+    let id = r["id"].as_str().unwrap();
+    let replacement = sample(8, 8)?;
+    let b_file = studio.parked[&b].work(MOD);
+    let info = studio.inspect_for(id, MOD, replacement.clone(), b.to_str().unwrap())?;
+    assert!(info["overwrite"] == false && info["mismatch"] == true);
+    studio.call(json!({"op":"cancelPng"}))?;
+    assert!(!b_file.exists());
+    let a_file = studio.mod_edit_path(MOD, &a)?;
+    assert_eq!(fs::read(&a_file)?, sample(16, 16)?);
+    atomic(&a_file, &replacement)?;
+    assert_eq!(fs::read(studio.mod_edit_path(MOD, &a)?)?, replacement);
+    studio.inspect_for(id, MOD, replacement.clone(), b.to_str().unwrap())?;
+    studio.call(json!({"op":"writePng","key":MOD,"mode":"resize"}))?;
+    assert_eq!(decode(&fs::read(b_file)?)?.width(), 32);
+    assert_eq!(fs::read(studio.parked[&b].work(SIDE))?, b"{}");
+    assert_eq!(
+        fs::read(studio.mod_edit_path(MOD, Path::new(id))?)?,
+        sample(16, 16)?
+    );
+    assert_eq!(fs::read(a_file)?, replacement);
+    Ok(())
+}

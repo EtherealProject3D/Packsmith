@@ -200,3 +200,35 @@ impl Pack {
         Ok(())
     }
 }
+impl Studio {
+    pub(crate) fn mod_edit_path(&mut self, key: &str, to: &Path) -> Result<PathBuf> {
+        let source = self.pack.as_mut().context("Open a mod source project.")?;
+        crate::location::check_location(&source.dir, &source.p)?;
+        source.check_source(key)?;
+        let dest = if source.dir == to {
+            source
+        } else {
+            let pack = self
+                .parked
+                .get_mut(to)
+                .filter(|p| !p.p.mod_source)
+                .context("Choose an open resource pack.")?;
+            let check = pack.transfer_check(key)?;
+            if check["overwrite"] != true {
+                ensure!(
+                    check["conflict"] != true,
+                    "This pack has a saved copy or metadata. Review it in the pack before replacing it."
+                );
+                let png = fs::read(source.work(key))?;
+                crate::upscale::validate(&png)?;
+                let meta = read_sidecar(&source.work(&format!("{key}.mcmeta")))?;
+                pack.receive(key, &png, meta.as_deref(), &check)?;
+                pack.save()?;
+            }
+            pack
+        };
+        let path = crate::working_png(dest, key)?;
+        dest.snapshot(key)?;
+        Ok(path)
+    }
+}

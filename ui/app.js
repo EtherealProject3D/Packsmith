@@ -364,19 +364,51 @@ document.addEventListener('drop',e=>{
  choose(index,false,false);
  replacePng(items[index],files[0]);
 });
-function pickPng(t){
+function destinationPath(p,key){
+ return p.folder+'\\'+key.replaceAll('/','\\');
+}
+function destinations(origin){
+ return [origin,...[...workspaces.keys()].filter(id=>!workspaces.get(id).modSource)];
+}
+function chooseDestination(origin,key,run){
+ const ids=destinations(origin);
+ dialog('Choose editing destination',ids.map((id,i)=>{
+  const p=workspaces.get(id);
+  return btn('dest'+i,(i?'Resource Pack PNG':'Original Mod Asset')+' · '+esc(p.name),'full','folder')+
+   '<div class="path">'+esc(destinationPath(p,key))+'</div>';
+ }).join('')+(ids.length===1?'<p>Open a resource pack in this window to edit an override.</p>':'')+
+ '<div class="row actions">'+btn('cancelDest','Cancel')+'</div>');
+ $('cancelDest').onclick=()=>modal.close();
+ ids.forEach((id,i)=>$('dest'+i).onclick=()=>{modal.close();run(id)});
+}
+function editTexture(t){
+ if(!pack.modSource)return rpc('openEditor',{key:t.k});
+ chooseDestination(pack.id,t.k,to=>wait('Opening PNG…',async()=>{
+  await rpc('modEditor',{key:t.k,to});
+  toast('Editing in '+workspaces.get(to).name);
+ }));
+}
+async function packPngMenu(card,t,point){
+ const targets=await rpc('transferTargets',{key:t.k});
+ if(lib.get(t.k)!==t)return;
+ popup(card,targets.map((p,i)=>['packPng'+i,(p.check.conflict?'Replace Pack PNG':'Add to Resource Pack')+' · '+p.name,'folder',()=>pickPng(t,p.id),p.check.unavailable]),point);
+}
+function pickPng(t,to){
+ if(pack?.modSource&&!to)return chooseDestination(pack.id,t.k,id=>pickPng(t,id));
  if(!pack||busy||t.missingSource)return;
  const picker=document.createElement('input');
  picker.type='file';picker.accept='.png,image/png';
- picker.onchange=()=>{if(picker.files[0])replacePng(t,picker.files[0])};
+ picker.onchange=()=>{if(picker.files[0])replacePng(t,picker.files[0],to)};
  picker.click();
 }
-async function replacePng(t,file){
+async function replacePng(t,file,to){
  if(!pack||busy||modal.open||lib.get(t.k)!==t||t.missingSource)return;
  if(!/\.png$/i.test(file.name)||file.size>64*1024*1024)return failure(Error('Choose one PNG file up to 64 MB.'));
- const key=t.k,id=pack.id;
+ if(pack.modSource&&!to)return chooseDestination(pack.id,t.k,id=>replacePng(t,file,id));
+ const key=t.k,id=pack.id,dest=workspaces.get(to||id);
+ if(!dest)return;
  const result=await wait('Checking PNG…',async()=>{
-  const r=await fetch('/replacement?'+encodeURIComponent(id)+'&'+encodeURIComponent(key),
+  const r=await fetch('/replacement?'+encodeURIComponent(id)+'&'+encodeURIComponent(key)+'&'+encodeURIComponent(to||id),
    {method:'POST',headers:{'Content-Type':'image/png'},body:await file.arrayBuffer()});
   if(!r.ok)throw Error(await r.text());
   return r.json();
@@ -386,6 +418,7 @@ async function replacePng(t,file){
   modal.oncancel=null;modal.close();
   return wait('Saving PNG…',async()=>{
    const item=await rpc('writePng',{key,mode,overwrite:result.overwrite,project:id});
+   if(to&&to!==id)return toast('Saved to '+dest.name);
    Object.assign(t,item);epoch++;updateFooter();filter(false);
    toast(t.name+' saved'+(pack.archive?' to the working copy. Choose Save ZIP when ready.':'.'));
   });
@@ -400,17 +433,17 @@ async function replacePng(t,file){
   if(!result.mismatch)return write('keep');
   dialog('Choose PNG resolution','<p>'+esc(file.name)+' → '+esc(t.name)+'</p>'+
    '<div class="data">Original PNG<strong>'+dims(result.original)+'</strong></div>'+
-   '<div class="data">Match '+pack.resolution+'× pack<strong>'+dims(result.target)+'</strong></div>'+
+   '<div class="data">Match '+(dest.modSource?'source':dest.res+'× pack')+'<strong>'+dims(result.target)+'</strong></div>'+
    (result.canResize?'':'<p>Target exceeds the resize limit. You can keep the original resolution.</p>')+
    btn('keepSize','Keep Original Resolution','full','image')+
-   btn('resizePng','Resize to Match Pack','full','grid')+
+   btn('resizePng',dest.modSource?'Resize to Match Source':'Resize to Match Pack','full','grid')+
    '<div class="row actions">'+btn('cancelPng','Cancel')+'</div>');
   actions();$('keepSize').onclick=()=>write('keep');$('resizePng').disabled=!result.canResize;
   $('resizePng').onclick=()=>write('resize');
  };
  if(!result.overwrite)return chooseSize();
- dialog('Replace '+t.name+'?','<p>Replace the '+(result.done?'completed ':'')+'texture in '+esc(pack.name)+' with '+esc(file.name)+'? The replacement will be marked unfinished.</p>'+
-  '<div class="path">'+esc(key)+'</div><div class="row actions">'+btn('cancelPng','Cancel')+btn('acceptPng','Replace','primary')+'</div>');
+ dialog('Replace '+t.name+'?','<p>Replace the '+(result.done?'completed ':'')+'texture in '+esc(dest.name)+' with '+esc(file.name)+'? The replacement will be marked unfinished.</p>'+
+  '<div class="path">'+esc(destinationPath(dest,key))+'</div><div class="row actions">'+btn('cancelPng','Cancel')+btn('acceptPng','Replace','primary')+'</div>');
  actions();$('acceptPng').onclick=chooseSize;
 }
 function choose(i,ctrl,shift){
@@ -473,9 +506,12 @@ function textureMenu(card,t,point,fromPlus=false){
   return popup(card,options,point);
  }
  popup(card,[
-  ['editTexture','Open in editor','edit',()=>rpc('openEditor',{key:t.k}),!t.rev],
+  ['editTexture','Open in editor','edit',()=>editTexture(t),!t.rev],
   ['showTexture','Show in folder','folder',()=>rpc('folder',{key:t.k}),!t.rev],
-  null,pick,
+  null,...(pack.modSource?[
+   ['replaceAsset','Replace Original Asset…','import',()=>pickPng(t,pack.id)],
+   ['replacePack','Add to Resource Pack / Replace Pack PNG ›','folder',p=>packPngMenu(card,t,p),destinations(pack.id).length===1]
+  ]:[pick]),
   ['originalTexture',pack.modSource?'Restore Original':'Replace with original','update',p=>popup(card,[
     ['confirmOriginal','Confirm replacement','check',act('replaceOriginal')],
     ['cancelOriginal','Cancel','x',()=>{}]
@@ -773,7 +809,7 @@ $('info').onclick=async e=>{
   const fromSource=!active.included&&(active.canVanilla||active.canMod);
   return change(fromSource?'prepareSource':'prepare',[active],op==='prepareOpen');
  }
- if(op==='openEditor')return rpc('openEditor',{key:active.k});
+ if(op==='openEditor')return editTexture(active);
  if(op==='folder')return rpc('folder',{key:selection.size===1?active.k:''});
  if(op==='resize'){
   dialog('Resize working PNG','<p>Resize your current artwork and keep one backup of the previous PNG.</p><label>Target resolution<select id="resizeTarget">'+resolution(pack.resolution)+'</select></label><label>Scaling method<select id="resizeMethod"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option></select></label>'+btn('scale','Resize PNG','primary full'));

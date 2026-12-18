@@ -188,6 +188,11 @@ impl Studio {
         let res = v["res"].as_u64().unwrap_or(16) as u32;
         let idx = |k: &str| v[k].as_u64().unwrap_or(u64::MAX) as usize;
         match op {
+            "modEditor" => {
+                let path = self.mod_edit_path(key, Path::new(field("to")))?;
+                self.editor.open(&path)?;
+                return Ok(V::Null);
+            }
             "writePng" => return self.write_png(&v),
             "cancelPng" => {
                 self.replacement = None;
@@ -471,10 +476,16 @@ impl Studio {
                     .and_then(|q| q.split_once('&'))
                     .context("Choose a texture.")?;
                 let id = urlencoding::decode(id)?.into_owned();
+                let (key, to) = key.split_once('&').unwrap_or((key, ""));
+                let to = urlencoding::decode(to)?.into_owned();
                 let key = urlencoding::decode(key)?.into_owned();
                 Ok((
                     "application/json",
-                    serde_json::to_vec(&self.inspect_png(&id, &key, request.into_body())?)?,
+                    serde_json::to_vec(&if to.is_empty() {
+                        self.inspect_png(&id, &key, request.into_body())?
+                    } else {
+                        self.inspect_for(&id, &key, request.into_body(), &to)?
+                    })?,
                 ))
             }
             "/api" if request.method() == "POST" => Ok((

@@ -1376,3 +1376,44 @@ fn remove_undo_and_original_preserve_texture_pairs() -> Result<()> {
     assert_eq!(fs::read(&side)?, meta);
     Ok(())
 }
+
+#[test]
+fn png_addition_preserves_saved_copies_and_orphan_metadata() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut studio = Studio::new(tmp.path().join("Private"));
+    studio.versions = vec![client(tmp.path())?];
+    studio.location = Some(tmp.path().join("live"));
+    let r = studio.call(
+        json!({"op":"create","kind":"blank","version":0,"res":32,"name":"test","custom":true}),
+    )?;
+    let id = r["id"].as_str().unwrap();
+    let file = studio.pack.as_ref().unwrap().work(STONE);
+    let side = file.with_extension("png.mcmeta");
+    let meta = br#"{"texture":{"blur":true}}"#;
+    fs::create_dir_all(file.parent().unwrap())?;
+    fs::write(&side, meta)?;
+    let inspect = |studio: &mut Studio, n| studio.inspect_png(id, STONE, sample(n, n)?);
+    let write =
+        |studio: &mut Studio| studio.call(json!({"op":"writePng","key":STONE,"mode":"keep"}));
+    assert_eq!(inspect(&mut studio, 32)?["overwrite"], false);
+    write(&mut studio)?;
+    assert_eq!(fs::read(&side)?, meta);
+    assert_eq!(inspect(&mut studio, 32)?["overwrite"], true);
+    assert!(write(&mut studio).is_err());
+    studio.call(json!({"op":"remove","keys":[STONE]}))?;
+    let check = inspect(&mut studio, 16)?;
+    assert_eq!(check["overwrite"], false);
+    assert_eq!(check["mismatch"], true);
+    fs::write(&file, b"external change")?;
+    assert!(write(&mut studio).is_err());
+    assert_eq!(fs::read(&file)?, b"external change");
+    fs::remove_file(&file)?;
+    assert_eq!(inspect(&mut studio, 16)?["overwrite"], false);
+    assert_eq!(write(&mut studio)?["beforeSource"], true);
+    assert_eq!(fs::read(&file)?, sample(16, 16)?);
+    assert!(!side.exists());
+    studio.call(json!({"op":"restoreSaved","keys":[STONE]}))?;
+    assert_eq!(fs::read(file)?, sample(32, 32)?);
+    assert_eq!(fs::read(side)?, meta);
+    Ok(())
+}

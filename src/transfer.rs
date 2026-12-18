@@ -143,12 +143,21 @@ impl Pack {
             "Check the destination texture folder."
         );
         let state = self.p.states.get(key);
-        let conflict = file.try_exists()?
+        // Cross-pack transfers also protect saved copies and sidecars. The
+        // local picker and drop target only replace a PNG in the active pack.
+        let exists = file.try_exists()?;
+        let overwrite = if self.p.live.is_some() {
+            exists
+        } else {
+            state.is_some_and(|s| s.included)
+                && (exists || self.dir.join("Source").join(key).is_file())
+        };
+        let conflict = exists
             || side.try_exists()?
             || state.is_some_and(|s| s.included)
             || self.dir.join("Excluded").join(key).is_file();
         Ok(
-            json!({"png":stamp(&file),"meta":stamp(&side),"conflict":conflict,
+            json!({"png":stamp(&file),"meta":stamp(&side),"conflict":conflict,"overwrite":overwrite,
             "done":state.is_some_and(|s|s.complete)}),
         )
     }
@@ -181,6 +190,7 @@ impl Pack {
         if self.assets.contains_key(key) {
             self.snapshot(key)?;
         }
+        let saved = self.preserve_removed(key)?;
         let backup = self.dir.join("Backup");
         if let Some((data, old_meta)) = &previous {
             atomic(&backup.join(key), data)?;
@@ -204,7 +214,7 @@ impl Pack {
             && let Some(raw) = meta
         {
             write_new(&side, raw)?
-        } else {
+        } else if old_side.as_deref() != meta {
             set_sidecar(&side, meta)?;
         }
         let result = if check["png"] == 0 {
@@ -221,6 +231,9 @@ impl Pack {
         a.set_meta(meta.map(Vec::from));
         a.stamp = stamp(&file);
         let s = self.p.states.entry(key.into()).or_default();
+        if saved.is_some() {
+            s.before_source = saved;
+        }
         s.imported = a.imported;
         s.included = true;
         s.working = true;

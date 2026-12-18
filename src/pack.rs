@@ -640,6 +640,34 @@ impl Pack {
         }
         png(&img.resize(160, 160, FilterType::Nearest))
     }
+    // Keep removed artwork separate from the one-step editor undo buffer.
+    pub(crate) fn preserve_removed(&self, key: &str) -> Result<Option<SavedTexture>> {
+        let saved = self.dir.join("Excluded").join(key);
+        let previous = self.dir.join("BeforeSource");
+        let keep = !self.work(key).try_exists()?
+            && saved.is_file()
+            && !self
+                .p
+                .states
+                .get(key)
+                .is_some_and(|s| s.before_source.is_some());
+        if keep {
+            self.snapshot(key)?;
+            atomic(&previous.join(key), &fs::read(saved)?)?;
+            let saved_meta =
+                read_sidecar(&self.dir.join("Excluded").join(format!("{key}.mcmeta")))?;
+            set_sidecar(
+                &previous.join(format!("{key}.mcmeta")),
+                saved_meta.as_deref(),
+            )?;
+        }
+        let s = self.p.states.get(key).cloned().unwrap_or_default();
+        Ok(keep.then_some(SavedTexture {
+            loaded_scale: s.loaded_scale,
+            upscaled: s.upscaled,
+            modified: s.prepared == 0,
+        }))
+    }
     fn load_source(&mut self, key: &str, from_mod: bool) -> Result<()> {
         let a = &self.assets[key];
         if from_mod {
@@ -670,24 +698,7 @@ impl Pack {
             .as_deref()
             .map(|m| crate::upscale::metadata(m, factor))
             .transpose()?;
-        let saved = self.dir.join("Excluded").join(key);
-        let previous = self.dir.join("BeforeSource");
-        let keep = saved.is_file()
-            && !self
-                .p
-                .states
-                .get(key)
-                .is_some_and(|s| s.before_source.is_some());
-        if keep {
-            self.snapshot(key)?;
-            atomic(&previous.join(key), &fs::read(saved)?)?;
-            let saved_meta =
-                read_sidecar(&self.dir.join("Excluded").join(format!("{key}.mcmeta")))?;
-            set_sidecar(
-                &previous.join(format!("{key}.mcmeta")),
-                saved_meta.as_deref(),
-            )?;
-        }
+        let saved = self.preserve_removed(key)?;
         // Stage the private editor snapshot before publishing the new pack entry.
         atomic(&self.dir.join("Last").join(key), &data)?;
         if let Some(raw) = &meta {
@@ -703,12 +714,8 @@ impl Pack {
         a.set_meta(meta);
         a.stamp = stamp(&file);
         let s = self.p.states.entry(key.into()).or_default();
-        if keep {
-            s.before_source = Some(SavedTexture {
-                loaded_scale: s.loaded_scale,
-                upscaled: s.upscaled,
-                modified: s.prepared == 0,
-            });
+        if saved.is_some() {
+            s.before_source = saved;
         }
         s.loaded_scale = factor;
         s.upscaled = factor > 1;

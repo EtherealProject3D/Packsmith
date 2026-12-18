@@ -107,7 +107,13 @@
  assert(!modal.open,'Cancel resize after confirming overwrite');
  contextMenu();
  assert(!modal.open&&!menu.hidden&&$('pickPng')&&$('removeTexture'),'Right click replacement');
- dismissMenu();
+ $('removeTexture').click();
+ await until(()=>!busy&&items[0].canReinclude,'Remove before new PNG');
+ drag('drop');
+ await until(()=>modal.open&&$('resizePng'),'Removed slot goes straight to resolution choice');
+ assert(!$('acceptPng'),'No overwrite prompt for removed PNG');
+ $('resizePng').click();
+ await until(()=>!busy&&items[0].included&&items[0].beforeSource,'Recovery preserved after drop');
  $('viewport').scrollTop=410;
  category('Blocks');
  assert(scroll()===720,'Restore blocks on category switch');

@@ -37,7 +37,7 @@ impl Studio {
         let height = (h as u64 * width as u64).div_ceil(w as u64);
         let mismatch = w != width;
         let info = json!({"original":[w,h],"target":[width,height],"mismatch":mismatch,
-            "overwrite":check["conflict"],"done":check["done"],"canResize":width<=32768&&height<=65536&&width as u64*height<=32*1024*1024});
+            "overwrite":check["overwrite"],"done":check["done"],"canResize":width<=32768&&height<=65536&&width as u64*height<=32*1024*1024});
         self.replacement = Some(Pending {
             dir: pack.dir.clone(),
             key: key.into(),
@@ -61,7 +61,7 @@ impl Studio {
         );
         crate::location::check_location(&pack.dir, &pack.p)?;
         ensure!(
-            pending.check["conflict"] != true || req["overwrite"] == true,
+            pending.check["overwrite"] != true || req["overwrite"] == true,
             "Confirm replacement of the existing texture."
         );
         let resize = req["mode"] == "resize";
@@ -77,15 +77,20 @@ impl Studio {
         let width = upscale::dimensions(&png).unwrap().0;
         let asset = &pack.assets[key];
         let side = pack.work(&format!("{key}.mcmeta"));
-        let meta = if side.exists() {
+        let original = if pending.check["overwrite"] == true {
+            &asset.meta
+        } else {
+            &asset.jar_meta
+        };
+        let meta = if side.try_exists()? {
             read_sidecar(&side)?
-        } else if let Some(meta) = &asset.meta
+        } else if let Some(meta) = original
             && !asset.imported
             && width.is_multiple_of(pending.base)
         {
             Some(upscale::metadata(meta, width / pending.base)?)
         } else {
-            asset.meta.clone()
+            original.clone()
         };
         pack.receive(key, &png, meta.as_deref(), &pending.check)?;
         pack.save()?;

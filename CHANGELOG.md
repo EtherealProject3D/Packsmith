@@ -1,5 +1,21 @@
 # Packsmith changelog
 
+## [0.3.3](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.3)
+
+### Added
+
+- The Windows title bar shows the running version beside Packsmith.
+- **Receive development updates** in **Check for updates** lets you opt into GitHub prereleases. It starts off and remembers your choice.
+
+### Changed
+
+- The **+** menu on a missing vanilla texture offers **Load vanilla texture** and **Choose PNG…**. Right-click a tile with a saved copy to **Reinclude saved PNG**.
+- The preview panel defaults to the original texture at pack resolution, even in blank packs. Choose **Pixel perfect**, **Smooth** or a blank canvas. **Prepare & Open in Editor** launches your preferred editor. Existing PNGs open without resizing.
+
+### Fixed
+
+- Choosing or dropping a PNG into an empty or previously removed slot no longer asks for overwrite confirmation. Packsmith preserves saved copies and companion metadata. Resolution choices and confirmation for existing textures remain available.
+
 ## 0.3.2 (unreleased)
 
 ### Changed

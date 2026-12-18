@@ -1,24 +1,28 @@
 # Packsmith roadmap
 
-## 0.3.3 — In development
+## 0.3.3 — [Development release](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.3)
 
-### 1. Simplify the placeholder + menu
+[Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-integration) · [Changelog](CHANGELOG.md)
+
+The [development update setting](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-development-updates) lets users opt into prereleases from **Check for updates**. It defaults to off. The setting was also built against 0.3.2 for testing the upgrade.
+
+### 1. [Simplify the placeholder + menu](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-placeholder-menu)
 
 Remove **Start with blank canvas** from the placeholder **+** menu. Keep **Load vanilla texture** and **Choose PNG…** available there. Keep **Blank canvas** in the preview panel’s preparation options so users can still create a transparent PNG.
 
-### 2. Show the version beside Packsmith in the title bar
+### 2. [Show the version beside Packsmith in the title bar](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-window-title)
 
 Display the running app’s version immediately after its name in the Windows title bar. For this build, the title will read **Packsmith 0.3.3 · Resource Pack Studio**. Use the build version so the title stays current with future updates.
 
-### 3. Move Reinclude saved PNG to the right-click menu
+### 3. [Move Reinclude saved PNG to the right-click menu](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-reinclude)
 
 Keep the preview panel focused on viewing textures and preparing them for editing. Remove **Reinclude saved PNG** from the panel and show it in the tile’s right-click menu only when a saved PNG is available to restore. Keep the **+** menu simple and leave the immediate **Undo** action available after removal.
 
-### 4. Ask before replacing a PNG only when it exists in the active pack
+### 4. [Ask before replacing a PNG only when it exists in the active pack](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-png-confirmation)
 
 Apply the same rules to **Choose PNG…** and drag-and-drop. Add a PNG to a blank or previously removed tile without an overwrite prompt. Preserve any saved recovery copy and companion metadata. Ask for confirmation before overwriting an existing PNG in the active pack. When resolutions differ, still offer to keep the original size or resize to match the pack.
 
-### 5. Prepare textures in the preview panel and open them in the preferred editor
+### 5. [Prepare textures in the preview panel and open them in the preferred editor](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-preview)
 
 Remove the separate **Load vanilla** button from the preview panel. Keep it in the placeholder **+** menu.
 
@@ -161,7 +165,7 @@ Drag a PNG onto a vanilla or modded texture tile in the active pack. Highlight t
 
 ## Released
 
-See the [changelog](CHANGELOG.md) for the published versions through 0.3.0.
+See the [changelog](CHANGELOG.md) for published versions and the changes from local builds 0.3.1 and 0.3.2.
 
 ## Deferred for later discussion
 

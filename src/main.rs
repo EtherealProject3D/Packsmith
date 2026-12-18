@@ -302,6 +302,11 @@ impl Studio {
             location::check_location(&pack.dir, &pack.p)?;
         }
         match op {
+            "renamePack" => {
+                pack.rename_pack(field("name"))?;
+                self.remember()?;
+                return Ok(self.pack.as_ref().unwrap().overview());
+            }
             "settings" => {
                 ensure!(!field("name").trim().is_empty(), "Enter a pack name.");
                 pack.update_description(field("desc"))?;

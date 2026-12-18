@@ -1128,3 +1128,52 @@ fn moving_packs_preserves_identity_and_an_independent_copy_does_not_inherit_it()
     }
     Ok(())
 }
+#[test]
+fn rename_on_disk_is_non_clobbering_and_reopens_by_the_same_id() -> Result<()> {
+    let tmp = tempdir()?;
+    let root = tmp.path().join("private");
+    let zip = tmp.path().join("example.zip");
+    archive(
+        &zip,
+        &[
+            (
+                "pack.mcmeta",
+                br#"{"pack":{"description":"test","pack_format":42}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+        ],
+    )?;
+    let old = tmp.path().join("old");
+    fs::create_dir(&old)?;
+    import(&zip, &old)?;
+    for src in [old, zip] {
+        let mut studio = Studio::new(root.clone());
+        studio.versions = vec![client(tmp.path())?];
+        studio.source = Some(src.clone());
+        let r = studio.call(json!({"op":"openPack","confirmed":true}))?;
+        studio.call(json!({"op":"favorite","keys":[STONE]}))?;
+        let new = tmp.path().join(if src.is_dir() {
+            "renamed"
+        } else {
+            "renamed.zip"
+        });
+        let occupied = tmp
+            .path()
+            .join(if src.is_dir() { "exists" } else { "exists.zip" });
+        fs::write(&occupied, b"keep")?;
+        for bad in ["../unsafe", "CON", "exists", ""] {
+            assert!(studio.call(json!({"op":"renamePack","name":bad})).is_err());
+            assert!(src.exists());
+            assert_eq!(fs::read(&occupied)?, b"keep");
+        }
+        let renamed = studio.call(json!({"op":"renamePack","name":"renamed"}))?;
+        assert_eq!(renamed["id"], r["id"]);
+        assert!(!src.exists() && new.exists());
+        assert_eq!(studio.recent_packs()[0]["path"], json!(new));
+        let mut reopened = Studio::new(root.clone());
+        reopened.source = Some(new);
+        assert_eq!(reopened.call(json!({"op":"openPack"}))?["id"], r["id"]);
+        assert!(reopened.pack.as_ref().unwrap().p.states[STONE].favorite);
+    }
+    Ok(())
+}

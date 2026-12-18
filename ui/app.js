@@ -743,6 +743,7 @@ async function wizard(type,initial='',reference=-1){
  '<div id="batch" hidden><progress id="batchBar"></progress><p id="batchLabel" role="status">Reading textures…</p></div>'+
  '<div class="row actions">'+btn('cancel','Cancel')+btn('create',edit?'Save changes':'Create pack','primary')+'</div>');
  modal.classList.add('wizard');
+ if(edit&&pack.live)$('name').parentElement.hidden=true;
  $('cancel').onclick=()=>modal.close();
  const action=()=>edit?'Save changes':kind==='convert'?'Convert a copy':kind==='copy'?'Create copy':'Create pack';
  function destination(){
@@ -869,10 +870,25 @@ $('project').onclick=async()=>{
  cat=await rpc('catalog');
  dialog('Projects','<div class="row">'+btn('newProject','New pack','','plus')+btn('openAnother','Open pack','','folder')+'</div>'+
  (pack?'<h3>'+esc(pack.name)+'</h3><div class="row">'+btn('prefs','Settings','','edit')+btn('show','Project folder','','folder')+'</div>':'')+
+ (pack?.live?btn('renamePack','Rename Pack…','full','edit'):'')+
  (pack?btn('convertCurrent','Convert current pack…','full','layers')+(pack.converted?btn('showReport','Conversion report','full','check'):''):'')+
  btn('projectEditor','<span>Default editor &nbsp; · &nbsp; '+esc(cat.editor.label)+'</span>','full','edit'));
  $('newProject').onclick=$('new').onclick;
  $('openAnother').onclick=openPack;
+ if(pack?.live)$('renamePack').onclick=()=>{
+  const path=pack.archive||pack.folder;
+  dialog('Rename Pack','<p>Rename the '+(pack.archive?'ZIP file':'folder')+' on disk. Your progress and settings stay with the pack.</p>'+
+   '<div class="path">'+esc(path)+'</div><label>New name<input id="newName" maxlength="160" value="'+esc(pack.archive?shortPath(path).replace(/\.zip$/i,''):shortPath(path))+'"></label>'+
+   '<div class="row actions">'+btn('cancel','Cancel')+btn('renameNow','Rename','primary')+'</div>');
+  $('newName').select();
+  $('cancel').onclick=()=>modal.close();
+  $('renameNow').onclick=async()=>{
+   const b=$('renameNow');b.disabled=true;
+   try{const result=await rpc('renamePack',{name:$('newName').value});load(result);toast('Renamed to '+result.name)}
+   finally{b.disabled=false}
+  };
+  $('newName').onkeydown=e=>{if(e.key==='Enter')$('renameNow').click()};
+ };
  if(pack)$('convertCurrent').onclick=()=>wizard('current');
  if(pack?.converted)$('showReport').onclick=async()=>conversionReport(await rpc('conversionReport'));
  $('projectEditor').onclick=editorChoice;

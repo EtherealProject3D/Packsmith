@@ -430,3 +430,68 @@ impl Pack {
         Ok(json!({"path":path,"backup":backup,"count":count}))
     }
 }
+
+// MoveFileW refuses to overwrite even if a target appears between the dialog
+// and the rename. The private state directory (and therefore its id) stays put.
+fn rename_pack_path(from: &Path, to: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| {
+        p.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (wide(from), wide(to));
+    // Both paths are nul-terminated and valid for the duration of this call.
+    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileW(a.as_ptr(), b.as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error()).context(
+            "Rename failed. Check the name, permissions and whether the target already exists.",
+        );
+    }
+    Ok(())
+}
+impl Pack {
+    pub fn rename_pack(&mut self, name: &str) -> Result<()> {
+        let old = self
+            .p
+            .original()
+            .context("This legacy project has no pack folder.")?
+            .clone();
+        let mut leaf = name.trim().to_owned();
+        valid_name(&leaf)?;
+        if self.p.archive.is_some() {
+            ensure!(
+                stamp(&old) == self.p.archive_stamp,
+                "The ZIP changed outside Packsmith."
+            );
+            if !leaf.to_ascii_lowercase().ends_with(".zip") {
+                leaf.push_str(".zip");
+            }
+            ensure!(leaf.len() > 4, "Enter a ZIP name.");
+        }
+        let dest = old.with_file_name(&leaf);
+        if dest == old {
+            return Ok(());
+        }
+        let previous = self.p.clone();
+        rename_pack_path(&old, &dest)?;
+        if self.p.archive.is_some() {
+            self.p.archive = Some(dest.clone())
+        } else {
+            self.p.live = Some(dest.clone())
+        }
+        self.p.name = leaf;
+        if let Err(e) = self.save() {
+            rename_pack_path(&dest, &old).with_context(|| {
+                format!(
+                    "Could not restore the old name. The pack is at {}",
+                    dest.display()
+                )
+            })?;
+            self.p = previous;
+            self.p.track(&self.dir)?;
+            return Err(e);
+        }
+        Ok(())
+    }
+}

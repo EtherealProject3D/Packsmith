@@ -29,35 +29,16 @@ const num=n=>n.toLocaleString('en-US');
 const modal=$('modal');
 let pack,cat,tab='Blocks',group='All',mod='',active,items=[],lib=new Map(),selection=new Set(),epoch=0,busy=false;
 let mode='2D',tile=3,zoom=1,compare=false,rotX=-23,rotY=-35,cardSize=146,timer,previewId=0,anchor=0;
-const tabs={'All':'grid','Blocks':'cube','Items':'items','Mobs':'mobs','Armor':'armor','UI & HUD':'ui','Environment':'sun','Effects':'effect','Paintings':'image','More':'more','Mods':'mods'};
+const tabs={'All':'grid','Blocks':'cube','Items':'items','Mobs':'mobs','Armor & Gear':'armor','Objects':'layers','UI & HUD':'ui','World & Maps':'sun','Effects':'effect','Paintings':'image','Mods':'mods'};
 const featured=('block/diamond_ore block/oak_planks block/moss_block block/bricks block/amethyst_block block/bookshelf block/crafting_table_top block/stone_bricks block/melon_side block/gold_block block/cherry_leaves block/oxidized_copper block/glowstone block/grass_block_side block/lapis_block block/cobblestone block/carved_pumpkin block/dirt block/diamond_block block/birch_log block/bamboo_planks block/redstone_ore block/emerald_block block/sand block/bee_nest_front block/obsidian block/azalea_leaves block/iron_ore block/sea_lantern block/hay_block_side entity/zombie/zombie entity/skeleton/skeleton entity/player/wide/alex item/apple item/diamond item/golden_carrot item/ender_pearl item/book item/emerald item/bucket item/honey_bottle gui/sprites/hud/heart/full gui/sprites/hud/food_full gui/sprites/hud/armor_full gui/sprites/hud/crosshair gui/sprites/hud/hotbar gui/sprites/widget/button gui/container/inventory gui/container/crafting_table gui/sprites/hud/experience_bar_progress gui/sprites/hud/air gui/sprites/widget/checkbox_selected').split(' ');
 function classify(t){
  const bits=t.k.split('/');t.ns=bits[1];t.path=bits.slice(3).join('/');t.type=bits[3];
  t.name=human(bits.at(-1).slice(0,-4));if(t.path.includes('/heart/'))t.name='Heart '+t.name;
  t.search=(t.ns+' '+t.path+' '+t.name).toLowerCase().replace(/[_/]/g,' ');
  t.rank=featured.indexOf(t.path.slice(0,-4));if(t.rank<0)t.rank=999;
- const armor=/^entity\/(equipment|armor)|^trims\/|^models\/armor|^item\/.*(boots|chestplate|helmet|leggings)/.test(t.path);
- t.section=armor?'Armor':({block:'Blocks',item:'Items',entity:'Mobs',gui:'UI & HUD',environment:'Environment',particle:'Effects',mob_effect:'Effects',effect:'Effects',painting:'Paintings'})[t.type]||'More';
  t.mod=t.ns!=='minecraft'||t.modded;
- t.group=human(t.type);
- if(t.type==='block'){
-  const rules={Ores:/_ore|ancient_debris/,Wood:/planks|log|wood|shelf|door|sign|sapling|barrel|bamboo/,Plants:/leaves|grass|moss|flower|tulip|vine|fern|crop|_stage|bush|mushroom|petal|azalea|cactus|roots/,Stone:/stone|andesite|diorite|granite|slate|basalt|tuff|calcite/,Redstone:/piston|redstone|observer|repeater|rail|hopper|daylight|lever/,Glass:/glass|pane/,Decor:/brick|wool|terracotta|concrete|glazed|carpet/};
-  t.group=Object.keys(rules).find(n=>rules[n].test(t.path))||'Other';
- }else if(t.type==='gui'){
-  const g=bits[4]==='sprites'?bits[5]:bits[4];
-  t.group=({hud:'HUD',container:'Containers',widget:'Buttons',icon:'Icons',title:'Title',recipe_book:'Recipes',advancements:'Advancements'})[g]||'Other';
- }else if(t.section==='Items'){
-  const rules={Tools:/axe|shovel|hoe|fishing|shears|compass|clock|rod|brush/,Food:/apple|carrot|pork|beef|chicken|bread|cake|fish|cod|potato|berry|berries|melon|cookie|stew|honey|salmon/,Materials:/ingot|nugget|raw|diamond|emerald|dust|coal|quartz|leather/,Books:/book|paper|map/,Potions:/potion|bottle/};
-  t.group=Object.keys(rules).find(n=>rules[n].test(t.path))||'Other';
- }else if(t.section==='Mobs'){
-  const kind=bits[4];
-  const misc='armorstand banner beacon bell boat chest chest_boat conduit cushion decorated_pot enchantment end_crystal end_portal experience fishing lead_knot minecart projectiles shield trident'.split(' ');
-  if(misc.includes(kind)){t.section='More';t.group='Entities'}
-  else{
-   const families={Bosses:'wither enderdragon',Villagers:'villager wandering_trader zombie_villager',Players:'player',Aquatic:'dolphin fish squid axolotl guardian nautilus tadpole turtle',Hostile:'skeleton slime spider blaze breeze creaking creeper enderman endermite ghast hoglin illager phantom piglin shulker silverfish sulfur_cube warden witch zombie'};
-   t.group=Object.keys(families).find(g=>families[g].split(' ').includes(kind))||'Animals & allies';
-  }
- }
+ [t.section,t.group]=categoryFor(t.path,t.mod);
+ t.search+=' '+t.section.toLowerCase()+' '+t.group.toLowerCase();
  return t;
 }
 async function rpc(op,body={}){
@@ -225,10 +206,12 @@ function filter(reset){
   extra='<select id="mod"><option value="">All mods ('+names.length+')</option>'+options(names,mod)+'</select>';
   if(mod)subset=subset.filter(t=>t.ns===mod);
  }
- const sub=t=>['All','Mods'].includes(tab)?t.section:t.group;
- const groups=['All',...new Set(subset.map(sub))];
+ const sub=t=>tab==='All'?t.section:t.group;
+ const groups=['All',...[...new Set(subset.map(sub))].sort((a,b)=>tab==='All'?Object.keys(tabs).indexOf(a)-Object.keys(tabs).indexOf(b):a.localeCompare(b))];
  if(!groups.includes(group))group='All';
  $('groups').innerHTML=extra+(groups.length>2?groups.map(g=>'<button class="'+(g===group?'active':'')+'">'+esc(g)+'</button>').join(''):'');
+ const chips=$('groups');
+ if(reset)chips.querySelector('.active')?.scrollIntoView({inline:'nearest',block:'nearest'});
  if($('mod'))$('mod').onchange=e=>{mod=e.target.value;group='All';filter(true)};
  let q=$('search').value.toLowerCase().replace(/[_/]/g,' ').trim().split(/ +/);
  const f=$('filter').value,sort=$('sort').selectedIndex;

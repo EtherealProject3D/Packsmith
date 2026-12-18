@@ -240,3 +240,8 @@ body{grid-template-rows:64px 42px 50px minmax(0,1fr) 34px}
 .recentPack small{display:block;overflow:hidden;text-overflow:ellipsis;margin-top:4px;color:var(--muted);font-size:12px;font-weight:400}
 #modal .recentList{max-height:32vh;overflow:auto}
 #modal .recentList .recentPack{max-width:100%}
+#tabs{gap:clamp(8px,1.25vw,24px);scrollbar-width:thin;overflow-y:hidden}
+#tabs button{font-size:clamp(12px,1vw,14px)}
+#groups{padding-bottom:9px;margin-bottom:10px}
+@media(max-width:1350px){#tabs button i{display:none}#tabs{justify-content:space-between;gap:6px}}
+@media(max-width:1050px){#tabs{padding:0 10px;gap:3px}#tabs button{padding:0 2px}}

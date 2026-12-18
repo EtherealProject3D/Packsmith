@@ -44,6 +44,9 @@ fn webview_smoke() -> Result<()> {
     let original = fs::read(&mod_jar)?;
     studio.mods = vec![mods.clone()];
     studio.location = Some(packs.clone());
+    let resources = temp.path().join("TestMod/src/main/resources");
+    atomic(&resources.join(MOD), &png)?;
+    studio.open_mod(&resources)?;
     for name in ["Second", "First"] {
         studio.call(
             json!({"op":"create","kind":"blank","custom":true,"name":name,"version":0,"mods":0,"res":32}),
@@ -111,6 +114,14 @@ fn webview_smoke() -> Result<()> {
         drop(view);
     }
     assert_eq!(fs::read(&mod_jar)?, original);
+    assert_eq!(fs::read(resources.join(MOD))?, png);
+    assert_eq!(
+        decode(&fs::read(
+            packs.join("Renamed/assets/minecraft/textures/item/sample_1.png")
+        )?)?
+        .width(),
+        32
+    );
     assert_eq!(fs::read(packs.join("Renamed").join(MOD))?, png);
     assert!(!packs.join("Renamed").join(STONE).exists());
     let out = packs.join("Renamed/assets/minecraft/textures/item/sample_0.png");

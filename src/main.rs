@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod desktop;
+mod drag;
 mod folders;
 mod location;
 mod migrate;
@@ -60,6 +61,8 @@ fn unique(root: &Path, name: &str) -> PathBuf {
     d
 }
 struct Studio {
+    outgoing: Option<tempfile::TempDir>,
+    incoming: Option<drag::Pending>,
     locks: HashMap<PathBuf, Vec<fs::File>>,
     extra_window: bool,
     detached: Option<PathBuf>,
@@ -86,6 +89,8 @@ impl Studio {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let studio = Self {
+            outgoing: None,
+            incoming: None,
             locks: HashMap::new(),
             extra_window: false,
             detached: None,
@@ -197,6 +202,13 @@ impl Studio {
         let res = v["res"].as_u64().unwrap_or(16) as u32;
         let idx = |k: &str| v[k].as_u64().unwrap_or(u64::MAX) as usize;
         match op {
+            "beginDrag" => return self.begin_drag(field("token"), &v["keys"]),
+            "planDrop" => return self.plan_drop(field("token"), Path::new(field("to")), key),
+            "copyDrop" => return self.finish_drop(field("token"), mode, v["overwrite"] == true),
+            "cancelDrop" => {
+                self.incoming = None;
+                return Ok(V::Null);
+            }
             "modEditor" => {
                 let path = self.mod_edit_path(key, Path::new(field("to")))?;
                 self.editor.open(&path)?;

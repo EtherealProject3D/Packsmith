@@ -322,3 +322,7 @@ dialog .updatePreference{display:flex;align-items:center;gap:9px;border-top:1px 
 header #newWindow i{display:inline-flex}
 .projectTab .tabName{touch-action:none;cursor:grab}
 .projectTab .tabName.detaching{opacity:.5;cursor:grabbing}
+#viewport.dropTarget,.projectTab.dropTarget{outline:2px solid var(--accent);outline-offset:-2px}
+.dropList{max-height:35vh;overflow:auto}
+#grid .card[draggable=true]{cursor:grab}
+#grid .card[draggable=true]:active{cursor:grabbing}

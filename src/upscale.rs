@@ -65,7 +65,10 @@ pub fn expand(bytes: &[u8], factor: u32, progress: &Progress) -> Result<Vec<u8>>
 }
 
 pub(crate) fn metadata(bytes: &[u8], factor: u32) -> Result<Vec<u8>> {
-    if factor == 1 {
+    metadata_ratio(bytes, factor, 1)
+}
+pub(crate) fn metadata_ratio(bytes: &[u8], factor: u32, divisor: u32) -> Result<Vec<u8>> {
+    if factor == divisor {
         return Ok(bytes.to_vec());
     }
     let mut meta: Value = serde_json::from_slice(bytes)?;
@@ -77,7 +80,12 @@ pub(crate) fn metadata(bytes: &[u8], factor: u32) -> Result<Vec<u8>> {
             if let Some(value) = animation.get_mut(axis)
                 && let Some(n) = value.as_u64()
             {
-                *value = json!(n.checked_mul(factor.into()).context("Invalid frame size")?);
+                let scaled = n.checked_mul(factor.into()).context("Invalid frame size")?;
+                anyhow::ensure!(
+                    scaled.is_multiple_of(divisor.into()),
+                    "Resizing would split animation frames. Keep the original resolution."
+                );
+                *value = json!(scaled / u64::from(divisor));
                 changed = true;
             }
         }

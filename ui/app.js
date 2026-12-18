@@ -178,7 +178,7 @@ function load(p){
  rememberView();
  const view=workspaces.get(p.id)?.view;
  document.body.classList.toggle('editingMod',!!p.modSource);
- workspaces.set(p.id,{modSource:!!p.modSource,name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
+ workspaces.set(p.id,{modSource:!!p.modSource,archive:p.archive,name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
  document.body.classList.remove('noProject');$('welcome').hidden=true;
  document.body.classList.remove('expanded');modelCache.clear();pack=p;epoch++;lib=new Map(pack.items.map(t=>[t.k,classify(t)]));
  for(const k of Object.keys(p.references||{})){
@@ -338,7 +338,7 @@ function draw(force=false){
   const t=items[i],slot=slots&&!t.included&&!stock(t);
   const reference=slot&&$('placeholders').value==='reference'&&(t.canVanilla||t.canMod);
   const state=tab==='Mods'?(t.included?(t.done?'Completed':'In Pack'):''):reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
-  html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(tab==='Mods'?'modCard ':'')+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
+  html+='<div draggable="'+!!(!t.missingSource&&(t.included||stock(t)||reference))+'" data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(tab==='Mods'?'modCard ':'')+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
   (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,reference?'reference':'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
   (tab==='Mods'?'<span class="origin '+t.sourceType+'">'+t.sourceType+'</span>':'')+
   (t.missingSource?'':'<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>')+
@@ -352,8 +352,68 @@ function draw(force=false){
 }
 $('groups').onscroll=saveCategory;
 $('viewport').onscroll=()=>{draw();saveCategory()};new ResizeObserver(()=>draw()).observe($('viewport'));
-// WebView2 exposes Explorer files through the HTML File API. Suppress
-// navigation everywhere and accept a single file only on the highlighted tile.
+// Explorer files stay on the single-tile path. Packsmith drags carry only
+// a random ID, even when WebView2 strips custom formats across processes.
+$('grid').ondragstart=e=>{
+ const card=e.target.closest('.card[draggable=true]');
+ if(!card||busy||modal.open){e.preventDefault();return}
+ const i=+card.dataset.index;
+ if(!selection.has(items[i]))choose(i,false,false);
+ const keys=[...selection].filter(t=>!t.missingSource&&(t.included||stock(t)||($('placeholders').value==='reference'&&t.library))).map(t=>t.k);
+ if(!keys.length){e.preventDefault();return}
+ const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ e.dataTransfer.effectAllowed='copy';
+ e.dataTransfer.setData('text/plain','packsmith-textures:'+token);
+ rpc('beginDrag',{keys,token});
+};
+function copyTarget(e){
+ if(!pack||busy||modal.open)return null;
+ return e.target.closest?.('.projectTab')||(e.target.closest?.('.card')?dropCard(e):e.target.closest?.('#viewport'));
+}
+async function copyTextures(token,to,key){
+ const dest=workspaces.get(to);
+ if(!dest)return;
+ const files=await wait('Checking textures…',async()=>{
+  for(let n=0;n<100;n++){
+   const data=await rpc('planDrop',{token,to,key});
+   if(data)return data;
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw Error('The selection is unavailable. Try dragging it again.');
+ });
+ if(!files)return;
+ const conflicts=files.filter(f=>f.conflict).length;
+ const resize=files.some(f=>f.width!==f.target);
+ const save=mode=>{
+  modal.oncancel=null;modal.close();
+  wait('Copying textures…',async()=>{
+   const changed=await rpc('copyDrop',{token,mode,overwrite:conflicts>0});
+   if(changed)load(changed);
+   toast('Copied '+files.length+(files.length===1?' texture':' textures')+' to '+dest.name+(dest.archive?'. Choose Save ZIP when ready.':'.'));
+  });
+ };
+ if(!conflicts&&!resize)return save('keep');
+ const action=conflicts?'Replace':'Copy';
+ dialog(action+' '+files.length+(files.length===1?' texture':' textures')+' in '+dest.name+'?',
+  '<p>'+(dest.modSource?'Original Mod Asset':'Resource Pack PNG')+(conflicts?' · '+conflicts+' existing file(s) will be replaced.':'')+'</p>'+
+  '<div class="dropList">'+files.map(f=>'<div class="path">'+esc(f.from.split('/').pop())+' → '+esc(f.path)+(f.conflict?' · Replace':'')+(f.width!==f.target?' · '+f.width+' → '+f.target+' px wide':'')+'</div>').join('')+'</div>'+
+  (resize?btn('dropKeep',action+' · Keep Original Resolution','full','image')+
+   btn('dropResize',action+' · Resize to Match '+(dest.modSource?'Source':dest.res+'× Pack'),'full','grid'):btn('dropKeep',action,'primary full','check'))+
+   '<div class="row actions">'+btn('dropCancel','Cancel')+'</div>');
+ const cancel=()=>{modal.oncancel=null;modal.close();rpc('cancelDrop')};
+ $('close').onclick=$('dropCancel').onclick=cancel;
+ modal.oncancel=e=>{e.preventDefault();cancel()};
+ $('dropKeep').onclick=()=>save('keep');
+ if(resize)$('dropResize').onclick=()=>save('resize');
+}
+function handleTextureDrop(e,token){
+ const target=copyTarget(e);if(!target)return;
+ const id=target.matches('.projectTab')?[...workspaces.keys()][+target.dataset.idx]:pack.id;
+ const key=target.matches('.card')?items[+target.dataset.index].k:'';
+ const copy=to=>copyTextures(token,to,key);
+ if(workspaces.get(id).modSource)chooseDestination(id,key||'assets/',copy);
+ else copy(id);
+}
 let dropTarget=null;
 function highlightDrop(card){
  if(dropTarget===card)return;
@@ -369,7 +429,8 @@ function dropCard(e){
 }
 document.addEventListener('dragover',e=>{
  e.preventDefault();
- const card=Array.from(e.dataTransfer.types).includes('Files')?dropCard(e):null;
+ const types=Array.from(e.dataTransfer.types);
+ const card=types.includes('Files')?dropCard(e):types.includes('text/plain')?copyTarget(e):null;
  highlightDrop(card);e.dataTransfer.dropEffect=card?'copy':'none';
 });
 document.addEventListener('dragleave',e=>{
@@ -378,7 +439,10 @@ document.addEventListener('dragleave',e=>{
 document.addEventListener('dragend',()=>highlightDrop(null));
 document.addEventListener('drop',e=>{
  e.preventDefault();
- const card=dropCard(e);highlightDrop(null);
+ highlightDrop(null);
+ const token=/^packsmith-textures:([a-f0-9]{32})$/.exec(e.dataTransfer.getData('text/plain'));
+ if(token)return handleTextureDrop(e,token[1]);
+ const card=dropCard(e);
  if(!card)return;
  const files=e.dataTransfer.files;
  if(files.length!==1)return failure(Error('Drop one PNG on a texture at a time.'));

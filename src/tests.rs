@@ -1569,3 +1569,58 @@ fn window_exclusion_and_handoff() -> Result<()> {
     a.open(id)?;
     Ok(())
 }
+#[test]
+fn drag_between_windows() -> Result<()> {
+    let t = tempdir()?;
+    let root = t.path().join("Private");
+    let mut a = Studio::new(root.clone());
+    let mut b = Studio::new(root);
+    for app in [&mut a, &mut b] {
+        app.location = Some(t.path().join("live"));
+        app.versions = vec![client(t.path())?];
+    }
+    blank_tab(&mut a, "From", 16)?;
+    let dest = blank_tab(&mut b, "Target", 32)?;
+    let other = blank_tab(&mut b, "Other", 16)?;
+    let p = a.pack.as_mut().unwrap();
+    let png = sample(16, 32)?;
+    let meta = br#"{"animation":{"height":16}}"#;
+    for key in [STONE, MOD] {
+        let check = p.transfer_check(key)?;
+        p.receive(key, &png, Some(meta), &check)?;
+    }
+    let token = "abcd1234abcd1234abcd1234abcd1234";
+    assert!(b.plan_drop("../bad", &dest, "").is_err());
+    assert!(b.plan_drop(token, &dest, "")?.is_null());
+    a.begin_drag(token, &json!([STONE, MOD]))?;
+    assert!(b.plan_drop(token, &dest, STONE).is_err());
+    let files = b.plan_drop(token, &dest, "")?;
+    assert_eq!(files.as_array().unwrap().len(), 2);
+    assert_eq!(files[0]["target"], 32);
+    assert!(b.finish_drop(token, "", false).is_err());
+    b.plan_drop(token, &dest, "")?;
+    b.finish_drop(token, "resize", false)?;
+    let target = &b.parked[&dest];
+    assert_eq!(
+        decode(&fs::read(target.work(STONE))?)?.dimensions(),
+        (32, 64)
+    );
+    let scaled: V = serde_json::from_slice(&fs::read(target.work(SIDE))?)?;
+    assert_eq!(scaled["animation"]["height"], 32);
+    b.plan_drop(token, &other, "")?;
+    b.finish_drop(token, "keep", false)?;
+    let path = b.pack.as_ref().unwrap().work(STONE);
+    assert_eq!(fs::read(&path)?, png);
+    let one = "aaaa1234abcd1234abcd1234abcd1234";
+    a.begin_drag(one, &json!([MOD]))?;
+    b.plan_drop(one, &other, STONE)?;
+    assert!(b.finish_drop(one, "keep", false).is_err());
+    b.plan_drop(one, &other, STONE)?;
+    atomic(&path, &sample(8, 8)?)?;
+    assert!(b.finish_drop(one, "keep", true).is_err());
+    b.plan_drop(one, &other, STONE)?;
+    b.finish_drop(one, "keep", true)?;
+    assert_eq!(fs::read(path)?, png);
+    assert_eq!(fs::read(a.pack.as_ref().unwrap().work(SIDE))?, meta);
+    Ok(())
+}

@@ -295,6 +295,40 @@ function draw(force=false){
 }
 $('groups').onscroll=saveCategory;
 $('viewport').onscroll=()=>{draw();saveCategory()};new ResizeObserver(()=>draw()).observe($('viewport'));
+// WebView2 exposes Explorer files through the HTML File API. Suppress
+// navigation everywhere and accept a single file only on the highlighted tile.
+let dropTarget=null;
+function highlightDrop(card){
+ if(dropTarget===card)return;
+ dropTarget?.classList.remove('dropTarget');
+ dropTarget=card;
+ card?.classList.add('dropTarget');
+}
+function dropCard(e){
+ if(busy||modal.open||!pack)return null;
+ const card=e.target.closest?.('#grid .card');
+ const t=card&&items[+card.dataset.index];
+ return t&&!t.missingSource?card:null;
+}
+document.addEventListener('dragover',e=>{
+ e.preventDefault();
+ const card=Array.from(e.dataTransfer.types).includes('Files')?dropCard(e):null;
+ highlightDrop(card);e.dataTransfer.dropEffect=card?'copy':'none';
+});
+document.addEventListener('dragleave',e=>{
+ if(!e.relatedTarget||!dropTarget?.contains(e.relatedTarget))highlightDrop(null);
+});
+document.addEventListener('dragend',()=>highlightDrop(null));
+document.addEventListener('drop',e=>{
+ e.preventDefault();
+ const card=dropCard(e);highlightDrop(null);
+ if(!card)return;
+ const files=e.dataTransfer.files;
+ if(files.length!==1)return failure(Error('Drop one PNG on a texture at a time.'));
+ const index=+card.dataset.index;
+ choose(index,false,false);
+ replacePng(items[index],files[0]);
+});
 function pickPng(t){
  if(!pack||busy||t.missingSource)return;
  const picker=document.createElement('input');

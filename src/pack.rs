@@ -550,6 +550,7 @@ impl Pack {
         })
     }
     pub fn save(&self) -> Result<()> {
+        self.p.track(&self.dir)?;
         atomic(
             &self.dir.join("project.json"),
             &serde_json::to_vec_pretty(&self.p)?,
@@ -882,6 +883,9 @@ impl Pack {
         Ok(())
     }
     pub fn refresh(&mut self) -> Result<Vec<V>> {
+        if self.p.live.as_ref().is_some_and(|root| !root.is_dir()) {
+            return Ok(vec![]);
+        }
         let mut keys = vec![];
         let root = self.p.live.clone().unwrap_or_else(|| self.dir.join("Work"));
         for (key, s) in &mut self.p.states {

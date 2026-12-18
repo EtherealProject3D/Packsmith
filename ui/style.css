@@ -234,3 +234,9 @@ body{grid-template-rows:64px 42px 50px minmax(0,1fr) 34px}
 .card.placeholder img{opacity:.65}
 #packTools select{height:32px;padding:4px 9px}
 #packTools label{font-size:12px}
+.choices:has([data-kind="convert"]){display:grid;grid-template-columns:1fr 1fr}
+.choices:has([data-kind="convert"]) button{justify-content:flex-start;padding:0 12px}
+.recentPack{height:auto;text-align:left;padding:9px 12px}
+.recentPack small{display:block;overflow:hidden;text-overflow:ellipsis;margin-top:4px;color:var(--muted);font-size:12px;font-weight:400}
+#modal .recentList{max-height:32vh;overflow:auto}
+#modal .recentList .recentPack{max-width:100%}

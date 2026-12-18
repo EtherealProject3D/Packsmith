@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod desktop;
 mod folders;
+mod location;
 mod migrate;
 mod pack;
 #[cfg(test)]
@@ -76,7 +77,7 @@ impl Studio {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
-        Self {
+        let studio = Self {
             update: None,
             staged: None,
             parked: HashMap::new(),
@@ -93,7 +94,9 @@ impl Studio {
             source: None,
             icon: None,
             location: None,
-        }
+        };
+        studio.index_existing();
+        studio
     }
     fn remember(&mut self) -> Result<()> {
         if let Some(p) = &self.pack {
@@ -148,6 +151,7 @@ impl Studio {
             return self.switch(&id);
         }
         let mut p: Project = serde_json::from_slice(&fs::read(dir.join("project.json"))?)?;
+        location::check_location(&dir, &p)?;
         if let Some(src) = p.archive.as_ref().or(p.live.as_ref())
             && let Some(id) = self.existing_tab(src)
         {
@@ -161,7 +165,7 @@ impl Studio {
         self.activate(Pack::load(dir, p, false)?)
     }
     fn catalog(&self) -> V {
-        json!({"versions":self.versions,"mods":self.mods,"recent":self.recent,"root":self.root,"editor":self.editor.info(),"defaultFolder":folders::vanilla_destination(),"destinations":self.mods.iter().map(|m|folders::profile_destination(m)).collect::<Vec<_>>()})
+        json!({"versions":self.versions,"mods":self.mods,"recent":self.recent_packs(),"root":self.root,"editor":self.editor.info(),"defaultFolder":folders::vanilla_destination(),"destinations":self.mods.iter().map(|m|folders::profile_destination(m)).collect::<Vec<_>>()})
     }
     fn call(&mut self, v: V) -> Result<V> {
         let field = |k: &str| v[k].as_str().unwrap_or("");
@@ -198,26 +202,12 @@ impl Studio {
                 {
                     error = Some(format!("Could not reopen the last project. {e:#}"))
                 }
-                if self.pack.is_none()
-                    && let Some(ver) = self.versions.first()
-                {
-                    let mods = self
-                        .mods
-                        .iter()
-                        .find(|p| p.to_string_lossy().contains(&ver.id))
-                        .cloned();
-                    self.pack = Some(Pack::load(
-                        unique(&self.root, "My Resource Pack"),
-                        Project::new(ver.clone(), mods),
-                        true,
-                    )?);
-                }
                 return Ok(
                     json!({"catalog":self.catalog(),"pack":self.pack.as_ref().map(Pack::overview),"error":error}),
                 );
             }
             "catalog" => return Ok(self.catalog()),
-            "openPack" => return self.open_pack(idx("version")),
+            "openPack" => return self.open_pack(idx("version"), v["confirmed"] == true),
             "transferTargets" => return self.transfer_targets(key),
             "transfer" => return self.transfer(key, &v),
             "conversionReport" => {
@@ -247,22 +237,11 @@ impl Studio {
             }
             "chooseEditor" => return self.editor.choose(mode),
             "open" => {
-                let dir = if let Some(path) = self.recent.get(idx("idx")) {
-                    path.clone()
-                } else {
-                    let Some(path) = FileDialog::new()
-                        .set_title("Open Packsmith project")
-                        .add_filter("Project", &["json"])
-                        .pick_file()
-                    else {
-                        return Ok(V::Null);
-                    };
-                    ensure!(
-                        path.file_name().is_some_and(|x| x == "project.json"),
-                        "Choose a Packsmith project.json."
-                    );
-                    path.parent().unwrap().to_owned()
-                };
+                let dir = self
+                    .recent
+                    .get(idx("idx"))
+                    .context("Choose a recent pack.")?
+                    .clone();
                 self.open(dir)?;
                 return Ok(self.pack.as_ref().unwrap().overview());
             }
@@ -319,6 +298,9 @@ impl Studio {
             _ => {}
         }
         let pack = self.pack.as_mut().context("Start a project first.")?;
+        if !matches!(op, "refresh" | "model") && pack.p.live.is_some() {
+            location::check_location(&pack.dir, &pack.p)?;
+        }
         match op {
             "settings" => {
                 ensure!(!field("name").trim().is_empty(), "Enter a pack name.");

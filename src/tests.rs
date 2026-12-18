@@ -553,14 +553,17 @@ fn open_directly_reuses_folder_and_zip_work_without_rewriting_originals() -> Res
     let mut studio = Studio::new(root.clone());
     studio.versions = vec![jar];
     studio.source = Some(folder.clone());
-    let direct = studio.call(json!({"op":"openPack"}))?;
+    assert_eq!(studio.call(json!({"op":"openPack"}))?["unfamiliar"], true);
+    assert!(studio.pack.is_none());
+    let direct = studio.call(json!({"op":"openPack","confirmed":true}))?;
     assert_eq!(direct["folder"], json!(folder));
     assert_eq!(studio.call(json!({"op":"openPack"}))?["id"], direct["id"]);
     assert_eq!(fs::read(folder.join("pack.mcmeta"))?, meta);
     assert_eq!(fs::read(folder.join(STONE))?, png);
     assert_eq!(files(&folder)?.len(), 2);
     studio.source = Some(zip.clone());
-    let z = studio.call(json!({"op":"openPack"}))?;
+    assert_eq!(studio.call(json!({"op":"openPack"}))?["zip"], true);
+    let z = studio.call(json!({"op":"openPack","confirmed":true}))?;
     let replacement = sample(20, 20)?;
     studio
         .pack
@@ -712,7 +715,7 @@ fn conversion_maps_old_paths_rewrites_refs_and_reports_uncertain_files() -> Resu
     studio.location = Some(base.join("live"));
     studio.versions = vec![inspect(&target)?, inspect(&oldclient)?];
     studio.source = Some(old.clone());
-    let opened = studio.call(json!({"op":"openPack"}))?;
+    let opened = studio.call(json!({"op":"openPack","confirmed":true}))?;
     assert_eq!(opened["version"]["id"], "old");
     let result=studio.call(json!({"op":"create","kind":"convert","current":true,"custom":true,"name":"Updated","version":0}))?;
     let report = studio.call(json!({"op":"conversionReport"}))?;
@@ -1072,6 +1075,56 @@ fn local_versions() -> Result<()> {
         for (k, a) in &p.assets {
             decode(&a.bytes).with_context(|| k.clone())?;
         }
+    }
+    Ok(())
+}
+#[test]
+fn moving_packs_preserves_identity_and_an_independent_copy_does_not_inherit_it() -> Result<()> {
+    let tmp = tempdir()?;
+    let root = tmp.path().join("private");
+    let jar = client(tmp.path())?;
+    let zip = tmp.path().join("source.zip");
+    archive(
+        &zip,
+        &[
+            (
+                "pack.mcmeta",
+                br#"{"pack":{"description":"test","pack_format":42}}"#,
+            ),
+            (STONE, &sample(16, 16)?),
+        ],
+    )?;
+    let old = tmp.path().join("old");
+    fs::create_dir(&old)?;
+    import(&zip, &old)?;
+    for src in [old, zip] {
+        let mut app = Studio::new(root.clone());
+        app.versions = vec![jar.clone()];
+        app.source = Some(src.clone());
+        let r = app.call(json!({"op":"openPack","confirmed":true}))?;
+        app.call(json!({"op":"favorite","keys":[STONE]}))?;
+        app.call(json!({"op":"done","keys":[STONE]}))?;
+        drop(app);
+        let moved = tmp.path().join(if src.is_dir() {
+            "new folder"
+        } else {
+            "new.zip"
+        });
+        fs::rename(&src, &moved)?;
+        let mut app = Studio::new(root.clone());
+        app.versions = vec![jar.clone()];
+        app.source = Some(moved.clone());
+        let result = app.call(json!({"op":"openPack"}))?;
+        assert_eq!(result["id"], r["id"]);
+        let p = app.pack.as_ref().unwrap();
+        assert!(p.p.states[STONE].favorite && p.p.states[STONE].complete);
+        assert_eq!(app.recent_packs()[0]["path"], json!(moved));
+        app.location = Some(tmp.path().join("output"));
+        let name = if moved.is_dir() { "a" } else { "b" };
+        let copy =
+            app.call(json!({"op":"create","kind":"copy","name":name,"version":0,"custom":true}))?;
+        assert_ne!(copy["id"], r["id"]);
+        assert!(!app.pack.as_ref().unwrap().p.states[STONE].favorite);
     }
     Ok(())
 }

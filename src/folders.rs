@@ -32,7 +32,7 @@ fn valid_name(name: &str) -> Result<()> {
 impl Studio {
     /// Reuse project records (especially ZIP working copies) when a pack is
     /// opened by its game path rather than by its private project.json.
-    pub fn open_pack(&mut self, version: usize) -> Result<V> {
+    pub fn open_pack(&mut self, version: usize, confirmed: bool) -> Result<V> {
         let path = self
             .source
             .as_ref()
@@ -43,24 +43,9 @@ impl Studio {
             return Ok(self.pack.as_ref().unwrap().overview());
         }
         let canonical = path.canonicalize()?;
-        let mut candidates = self.recent.clone();
-        if self.root.is_dir() {
-            for d in fs::read_dir(&self.root)?.flatten() {
-                if d.file_type()?.is_dir() && !candidates.contains(&d.path()) {
-                    candidates.push(d.path());
-                }
-            }
-        }
-        for dir in candidates {
-            if let Ok(bytes) = fs::read(dir.join("project.json"))
-                && let Ok(p) = serde_json::from_slice::<Project>(&bytes)
-                && let Some(saved) = p.archive.as_ref().or(p.live.as_ref())
-                && saved.canonicalize().is_ok_and(|r| r == canonical)
-                && (p.archive.is_none() || p.archive_stamp == stamp(&path))
-            {
-                self.open(dir)?;
-                return Ok(self.pack.as_ref().unwrap().overview());
-            }
+        if let Some(dir) = self.recognize(&path)? {
+            self.reopen_at(dir, &path)?;
+            return Ok(self.pack.as_ref().unwrap().overview());
         }
         let meta = if path.is_dir() {
             metadata(&path)?
@@ -72,6 +57,11 @@ impl Studio {
                     .take(4 * 1024 * 1024),
             )?
         };
+        if !confirmed {
+            return Ok(
+                json!({"unfamiliar":true,"name":path.file_name().unwrap_or_default().to_string_lossy(),"path":path,"zip":path.is_file()}),
+            );
+        }
         let detected = crate::migrate::format_of(&meta);
         let ver = self
             .versions
@@ -192,7 +182,7 @@ impl Studio {
             let target = root.join(&project.name);
             ensure!(
                 !target.exists(),
-                "A folder or file named “{}” already exists here. Choose a different name or use Import → Edit original.",
+                "A folder or file named “{}” already exists here. Choose a different name or use Open Pack.",
                 project.name
             );
             fs::create_dir_all(&root)?;
@@ -266,6 +256,7 @@ impl Studio {
         fs::rename(state.path(), &private)
             .context("Could not finish saving the Packsmith project")?;
         pack.dir = private;
+        pack.p.track(&pack.dir)?;
         self.activate(pack)?;
         let mut overview = self.pack.as_ref().unwrap().overview();
         if let Some(report) = conversion {

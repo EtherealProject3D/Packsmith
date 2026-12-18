@@ -4,6 +4,7 @@ mod folders;
 mod location;
 mod migrate;
 mod pack;
+mod references;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -412,7 +413,10 @@ impl Studio {
                 include_bytes!("../ui/index.html").to_vec(),
             )),
             "/style.css" => Ok(("text/css", include_bytes!("../ui/style.css").to_vec())),
-            "/categories.js" => Ok(("text/javascript",include_bytes!("../ui/categories.js").to_vec())),
+            "/categories.js" => Ok((
+                "text/javascript",
+                include_bytes!("../ui/categories.js").to_vec(),
+            )),
             "/app.js" => Ok(("text/javascript", include_bytes!("../ui/app.js").to_vec())),
             "/api" if request.method() == "POST" => Ok((
                 "application/json",

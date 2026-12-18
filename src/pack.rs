@@ -324,13 +324,7 @@ fn scan(
     let keys: Vec<_> = z
         .file_names()
         .flatten()
-        .filter(|k| {
-            texture(k)
-                || (k.starts_with("assets/")
-                    && k.contains("/models/block/")
-                    && k.ends_with(".json")
-                    && safe(k))
-        })
+        .filter(|k| texture(k) || crate::references::model_file(k))
         .map(|k| k.into_owned())
         .collect();
     for key in keys {
@@ -482,8 +476,7 @@ impl Pack {
                 .to_string();
         }
         for key in files(&source)? {
-            if key.contains("/models/block/")
-                && key.ends_with(".json")
+            if crate::references::model_file(&key)
                 && fs::metadata(source.join(&key))?.len() < 131072
                 && let Ok(v) = serde_json::from_reader(File::open(source.join(&key))?)
             {
@@ -560,7 +553,7 @@ impl Pack {
         let a = &self.assets[k];
         let state = self.p.states.get(k).cloned().unwrap_or_default();
         json!({"k":k,"base":a.base_width(k),"imported":a.imported,"modded":a.modded,"animated":a.animated,"rev":a.stamp,
-            "scale":self.preview_scale(k),
+            "scale":self.preview_scale(k),"library":!a.bytes.is_empty(),
             "canVanilla":!state.included && a.stamp==0 && a.vanilla(k),
             "canMod":!state.included && a.stamp==0 && a.modded && !a.bytes.is_empty(),
             "beforeSource":state.before_source.is_some() && state.included,
@@ -570,7 +563,7 @@ impl Pack {
     }
     pub fn overview(&self) -> V {
         json!({"id":self.dir,"items":self.assets.keys().map(|k|self.item(k)).collect::<Vec<_>>(),"name":self.p.name,
-          "converted":self.dir.join("conversion.json").is_file(),
+          "references":self.references(),"converted":self.dir.join("conversion.json").is_file(),
           "description":self.p.description,"version":self.p.version,"resolution":self.p.resolution,
           "mods":self.p.mods,"folder":self.p.live.as_ref().unwrap_or(&self.dir),"live":self.p.live.is_some(),
           "archive":self.p.archive,"blank":self.p.blank,"warnings":self.warnings,"icon":self.icon_path().exists()||self.dir.join("Source/pack.png").exists()})

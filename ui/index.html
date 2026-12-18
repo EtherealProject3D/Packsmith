@@ -47,6 +47,12 @@
     <button id="restoreGroup" class="bare" hidden>Restore removed</button>
     <button id="prune"><i data-i="check"></i>Keep completed only…</button>
   </div>
+  <div class="row" id="modTools" hidden>
+   <select id="mod" aria-label="Mod"></select>
+   <select id="sourceFilter" aria-label="Texture source">
+    <option value="">All Sources</option><option>Shared</option><option>Mod-specific</option><option>Unknown</option>
+   </select>
+  </div>
   <div class="chips" id="groups"></div>
   <div id="viewport" tabindex="0"><div id="grid"></div></div>
  </section>

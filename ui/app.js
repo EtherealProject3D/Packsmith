@@ -36,7 +36,11 @@ function classify(t){
  t.name=human(bits.at(-1).slice(0,-4));if(t.path.includes('/heart/'))t.name='Heart '+t.name;
  t.search=(t.ns+' '+t.path+' '+t.name).toLowerCase().replace(/[_/]/g,' ');
  t.rank=featured.indexOf(t.path.slice(0,-4));if(t.rank<0)t.rank=999;
+ t.refs=pack.references?.[t.k]||{};
+ t.users=Object.keys(t.refs);
  t.mod=t.ns!=='minecraft'||t.modded;
+ t.sourceType=!t.library?'Unknown':t.mod?'Mod-specific':'Shared';
+ if(t.mod&&!t.users.includes(t.ns))t.users.push(t.ns);
  [t.section,t.group]=categoryFor(t.path,t.mod);
  t.search+=' '+t.section.toLowerCase()+' '+t.group.toLowerCase();
  return t;
@@ -64,7 +68,7 @@ function saveCategory(){
  if(!pack||document.body.classList.contains('noProject'))return;
  const id=browseKey();
  localStorage.setItem(id,tab);
- localStorage.setItem(id+'|'+tab,JSON.stringify({group,mod,cardSize,
+ localStorage.setItem(id+'|'+tab,JSON.stringify({group,mod,source:$('sourceFilter').value,cardSize,
   scroll:$('viewport').scrollTop,strip:$('groups').scrollLeft,
   query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex}));
 }
@@ -72,6 +76,7 @@ function restoreCategory(next){
  tab=Object.hasOwn(tabs,next)?next:'Blocks';
  let view={};
  try{view=JSON.parse(localStorage.getItem(browseKey()+'|'+tab))||{}}catch{}
+ $('sourceFilter').value=view.source||'';
  group=view.group||'All';mod=view.mod||'';cardSize=view.cardSize||146;
  $('search').value=view.query||'';$('filter').value=view.status||'';$('sort').selectedIndex=view.sort||0;
  selectedTab(false);
@@ -84,7 +89,7 @@ function rememberView(){
  saveCategory();
  if(!pack)return;
  const entry=workspaces.get(pack.id);if(!entry)return;
- entry.view={tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor,
+ entry.view={source:$('sourceFilter').value,tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor,
   query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex,
   strip:$('groups').scrollLeft,active:active?.k,selected:[...selection].map(t=>t.k),scroll:$('viewport').scrollTop,
   side:document.querySelector('aside').scrollTop,prep:$('method')?.value,res:$('res')?.value};
@@ -123,13 +128,28 @@ $('projects').onclick=e=>{
 };
 $('projects').onwheel=e=>{e.preventDefault();$('projects').scrollLeft+=e.deltaY};
 $('addTab').onclick=$('welcomeOpen').onclick=openPack;
+function modelDetails(t){
+ const refs=Object.entries(t.refs);
+ if(!refs.length&&!t.mod)return '';
+ const hint=t.sourceType==='Shared'?'Editing this shared texture affects Minecraft and every model using it.':
+   t.sourceType==='Mod-specific'?'Edits go to this pack. The mod file stays unchanged.':'Original texture unavailable. The source could not be verified.';
+ const entries=refs.map(([ns,list])=>'<details><summary>'+esc(ns)+' · '+num(list.length)+' models</summary>'+
+   '<div class="refList">'+list.map(([model,mixed])=>'<div>'+esc(model)+(mixed?' <strong>Mixed</strong>':'')+'</div>').join('')+'</div></details>').join('');
+ return '<div class="sourceInfo"><strong>'+esc(t.sourceType)+'</strong> · '+esc(t.ns)+'<p>'+hint+'</p>'+entries+'</div>';
+}
 function load(p){
  if(!p)return;
  rememberView();
  const view=workspaces.get(p.id)?.view;
  workspaces.set(p.id,{name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
  document.body.classList.remove('noProject');$('welcome').hidden=true;
- document.body.classList.remove('expanded');modelCache.clear();pack=p;epoch++;lib=new Map(pack.items.map(t=>[t.k,classify(t)]));modal.close();
+ document.body.classList.remove('expanded');modelCache.clear();pack=p;epoch++;lib=new Map(pack.items.map(t=>[t.k,classify(t)]));
+ for(const k of Object.keys(p.references||{})){
+  if(!lib.has(k))lib.set(k,classify({k,missingSource:true,modded:true,included:false}));
+ }
+ pack.modItems=[...lib.values()].filter(t=>t.users.length);
+ pack.modNames=[...new Set(pack.modItems.flatMap(t=>t.users))].sort();
+ modal.close();
  renderProjects();
  $('packName').textContent=p.name;$('settings').textContent='Java '+p.version.id+'   ·   '+p.resolution+'×';
  $('openLive').hidden=!p.live||!!p.archive;
@@ -138,6 +158,7 @@ function load(p){
  $('openLive').title=p.folder;
  if(view){
   ({tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor}=view);
+  $('sourceFilter').value=view.source||'';
   $('search').value=view.query;$('filter').value=view.status;$('sort').selectedIndex=view.sort;
   active=lib.get(view.active);selection=new Set(view.selected.map(k=>lib.get(k)).filter(Boolean));
   selectedTab(false);
@@ -151,7 +172,7 @@ function load(p){
  if(!view&&p.warnings.length)dialog('Library notes','<p class="error">'+esc(p.warnings.join('\n'))+'</p>');
 }
 function clearFilters(sort=0){
- group='All';mod='';$('search').value='';$('filter').value='';$('sort').selectedIndex=sort;selectedTab();
+ group='All';mod='';$('sourceFilter').value='';$('search').value='';$('filter').value='';$('sort').selectedIndex=sort;selectedTab();
 }
 function updateFooter(){
  const n=pack.items.filter(t=>t.included).length,c=pack.items.filter(t=>t.included&&t.done).length;
@@ -199,20 +220,23 @@ function compareTextures(a,b,sort){
 function filter(reset){
  if(!pack)return;
  const slots=showSlots();
- let subset=pack.items.filter(t=>tab==='All'||(tab==='Mods'?t.mod:!t.mod&&t.section===tab));
- let extra='';
+ let subset=tab==='Mods'?pack.modItems:pack.items.filter(t=>tab==='All'||t.section===tab);
+ $('modTools').hidden=tab!=='Mods';
  if(tab==='Mods'){
-  const names=[...new Set(subset.map(t=>t.ns))].sort();
-  extra='<select id="mod"><option value="">All mods ('+names.length+')</option>'+options(names,mod)+'</select>';
-  if(mod)subset=subset.filter(t=>t.ns===mod);
+  const names=pack.modNames;
+  if(!names.includes(mod))mod='';
+  $('mod').innerHTML='<option value="">All mods ('+names.length+')</option>'+options(names,mod);
+  if(mod)subset=subset.filter(t=>t.users.includes(mod));
+  const source=$('sourceFilter').value;
+  if(source)subset=subset.filter(t=>t.sourceType===source);
  }
- const sub=t=>tab==='All'?t.section:t.group;
+ const sub=t=>tab==='All'?t.section:tab==='Mods'?modGroup(t.path.slice(0,-4)):t.group;
  const groups=['All',...[...new Set(subset.map(sub))].sort((a,b)=>tab==='All'?Object.keys(tabs).indexOf(a)-Object.keys(tabs).indexOf(b):a.localeCompare(b))];
  if(!groups.includes(group))group='All';
- $('groups').innerHTML=extra+(groups.length>2?groups.map(g=>'<button class="'+(g===group?'active':'')+'">'+esc(g)+'</button>').join(''):'');
+ $('groups').innerHTML=(groups.length>2?groups.map(g=>'<button class="'+(g===group?'active':'')+'">'+esc(g)+'</button>').join(''):'');
  const chips=$('groups');
  if(reset)chips.querySelector('.active')?.scrollIntoView({inline:'nearest',block:'nearest'});
- if($('mod'))$('mod').onchange=e=>{mod=e.target.value;group='All';filter(true)};
+
  let q=$('search').value.toLowerCase().replace(/[_/]/g,' ').trim().split(/ +/);
  const f=$('filter').value,sort=$('sort').selectedIndex;
  items=subset.filter(t=>(t.included||slots)&&(group==='All'||sub(t)===group)&&q.every(s=>t.search.includes(s))&&matchesStatus(t,f));
@@ -222,7 +246,10 @@ function filter(reset){
  const visible=new Set(items);selection=new Set([...selection].filter(t=>visible.has(t)));
  anchor=Math.max(0,items.indexOf(active));
  draw(true);preview();
+ if(reset)saveCategory();
 }
+$('mod').onchange=e=>{mod=e.target.value;group='All';filter(true)};
+$('sourceFilter').onchange=()=>{group='All';filter(true)};
 $('groups').onclick=e=>{if(e.target.tagName==='BUTTON'){group=e.target.textContent;filter(true)}};
 $('search').oninput=$('sort').onchange=()=>filter(true);
 $('filter').onchange=()=>{
@@ -259,7 +286,8 @@ function draw(force=false){
   const state=reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
   html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
   (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
-  '<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>'+
+  (tab==='Mods'?'<span class="origin '+t.sourceType+'">'+t.sourceType+'</span>':'')+
+  (t.missingSource?'':'<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>')+
   (state?'<span class="status '+(reference?'reference':slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
  }
  grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Change the filter or show placeholders to add textures.')+'</p><button id="browseAll">Show all slots</button></div>';
@@ -285,7 +313,7 @@ $('grid').onclick=e=>{
 $('grid').oncontextmenu=e=>{
  const card=e.target.closest('.card');if(!card||busy||modal.open)return;
  e.preventDefault();const i=+card.dataset.index;
- choose(i,false,false);useIn(items[i]);
+ choose(i,false,false);if(!items[i].missingSource)useIn(items[i]);
 };
 document.onkeydown=e=>{
  if(modal.open||busy||!pack)return;
@@ -315,6 +343,11 @@ function preview(){
  for(const b of $('modes').children)b.classList.toggle('active',b.dataset.mode===mode);
  if(!t){$('art').textContent='Select a texture';return}
  const multi=selection.size>1;
+ if(t.missingSource&&!multi){
+  $('art').textContent='Source unavailable';
+  $('info').innerHTML='<h2>'+esc(t.name)+'</h2><div class="path">'+esc(t.k)+'</div>'+modelDetails(t);
+  return;
+ }
  const pending=[...selection].filter(x=>x.included&&!x.done);
  const prepare=[...selection].filter(x=>!x.included||!x.rev);
  const needsSettings=multi?prepare.some(x=>!x.rev&&!x.pruned&&!x.excluded):!t.rev&&!t.excluded&&!t.pruned;
@@ -322,6 +355,7 @@ function preview(){
  target=pack.resolution;method=pack.blank?'blank':t.imported?'original':'pixel';
  $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
  (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
+ (!multi?modelDetails(t):'')+
  (!multi&&!t.included?'<div class="slotNote">'+(saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
  (!multi&&(t.canVanilla||t.canMod)?btn(sourceAction(t),sourceLabel(t)+' · '+pack.resolution+'×','full vanillaButton','plus'):'')+
  '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
@@ -505,6 +539,7 @@ async function model(t,img,id){
 }
 async function change(op,list=[...selection],openAfter=false){
  if(!list.length)return;
+ list=list.filter(t=>!t.missingSource);if(!list.length)return;
  const args={keys:list.map(t=>t.k),mode:method,res:target};
  const cleanup=op==='prune'||op==='recover';
  await wait(op==='prune'?'Saving unfinished textures outside the pack…':op==='recover'?'Restoring saved textures…':op==='loadVanilla'?'Loading vanilla texture…':'Updating working copies…',async()=>{

@@ -1072,6 +1072,23 @@ fn local_versions() -> Result<()> {
             p.models.len(),
             p.warnings.len()
         );
+        let cabinet = "assets/mcwfurnitures/models/block/cabinet/oak_double_kitchen_cabinet.json";
+        if p.models.contains_key(cabinet) {
+            let refs = p.references();
+            for key in [
+                "assets/minecraft/textures/block/oak_log.png",
+                "assets/mcwfurnitures/textures/block/oak_handle.png",
+            ] {
+                assert!(
+                    refs[key]["mcwfurnitures"]
+                        .contains(&("block/cabinet/oak_double_kitchen_cabinet", true))
+                );
+            }
+            println!(
+                "Verified mixed oak cabinet and {} referenced paths",
+                refs.len()
+            );
+        }
         for (k, a) in &p.assets {
             decode(&a.bytes).with_context(|| k.clone())?;
         }
@@ -1175,5 +1192,49 @@ fn rename_on_disk_is_non_clobbering_and_reopens_by_the_same_id() -> Result<()> {
         assert_eq!(reopened.call(json!({"op":"openPack"}))?["id"], r["id"]);
         assert!(reopened.pack.as_ref().unwrap().p.states[STONE].favorite);
     }
+    Ok(())
+}
+#[test]
+fn shared_mod_references_include_inherited_textures_and_keep_one_copy() -> Result<()> {
+    let d = tempdir()?;
+    let dir = d.path();
+    let mods = dir.join("mods");
+    fs::create_dir(&mods)?;
+    let jar = mods.join("furniture.jar");
+    let handle = "assets/furniture/textures/block/handle.png";
+    archive(&jar,&[
+ ("assets/furniture/models/block/base.json",br##"{"textures":{"wood":"minecraft:block/stone","knob":"furniture:block/old","alias":"#wood"}}"##),
+ ("assets/furniture/models/block/cabinet.json",br#"{"parent":"furniture:block/base","textures":{"knob":"furniture:block/handle"}}"#),
+ ("assets/furniture/models/item/cabinet.json",br#"{"parent":"furniture:block/cabinet"}"#),
+ (handle,&sample(16,16)?)])?;
+    let original = fs::read(&jar)?;
+    let mut s = Studio::new(dir.join("private"));
+    s.location = Some(dir.join("packs"));
+    s.versions = vec![client(dir)?];
+    s.mods = vec![mods];
+    let result=s.call(json!({"op":"create","kind":"blank","version":0,"mods":0,"custom":true,"res":16,"name":"Test"}))?;
+    let refs = &result["references"];
+    for k in [STONE, handle] {
+        assert!(
+            refs[k]["furniture"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(["block/cabinet", true]))
+        );
+    }
+    assert_eq!(refs[handle]["furniture"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        refs["assets/furniture/textures/block/old.png"]["furniture"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let p = s.pack.as_mut().unwrap();
+    p.change(handle, "loadMod", "", 16, None)?;
+    assert!(p.work(handle).exists() && !p.work(STONE).exists());
+    p.change(STONE, "loadVanilla", "", 16, None)?;
+    assert!(p.work(STONE).exists());
+    assert_eq!(fs::read(&jar)?, original);
     Ok(())
 }

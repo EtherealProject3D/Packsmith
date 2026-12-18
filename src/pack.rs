@@ -298,6 +298,7 @@ pub struct Asset {
     pub imported: bool,
     pub stamp: u64,
     pub animated: bool,
+    pub stock_animated: bool,
     pub modded: bool,
 }
 pub struct Pack {
@@ -367,6 +368,7 @@ fn scan(
                 jar_meta: meta.clone(),
                 meta,
                 animated,
+                stock_animated: animated,
                 modded,
                 ..Default::default()
             },
@@ -554,7 +556,7 @@ impl Pack {
     pub fn item(&self, k: &str) -> V {
         let a = &self.assets[k];
         let state = self.p.states.get(k).cloned().unwrap_or_default();
-        json!({"k":k,"base":a.base_width(k),"imported":a.imported,"modded":a.modded,"animated":a.animated,"rev":a.stamp,
+        json!({"k":k,"base":a.base_width(k),"imported":a.imported,"modded":a.modded,"animated":a.animated,"stockAnimated":a.stock_animated,"rev":a.stamp,
             "scale":self.preview_scale(k),"library":!a.bytes.is_empty(),
             "canVanilla":!state.included && a.stamp==0 && a.vanilla(k),
             "canMod":!state.included && a.stamp==0 && a.modded && !a.bytes.is_empty(),

@@ -57,13 +57,24 @@ impl Studio {
                         .is_some_and(|s| s.working && s.included),
             "Source PNG disappeared. Refresh the source project and select the texture again."
         );
-        let png = if working {
+        // A removed override can still be saved for Undo. In Mods the user
+        // sees the original, so transfer its pixels and metadata together.
+        let reference = request["reference"] == true;
+        let png = if reference {
+            ensure!(
+                !a.bytes.is_empty() && !source.p.states.get(key).is_some_and(|s| s.included),
+                "The displayed original changed. Choose the texture again."
+            );
+            a.bytes.clone()
+        } else if working {
             fs::read(&file)?
         } else {
             source.bytes(key, false)?
         };
         crate::upscale::validate(&png)?;
-        let meta = if working {
+        let meta = if reference {
+            a.jar_meta.clone()
+        } else if working {
             read_sidecar(&source.work(&format!("{key}.mcmeta")))?
         } else {
             a.meta.clone()

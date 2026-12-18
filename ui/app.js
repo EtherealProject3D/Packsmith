@@ -200,7 +200,15 @@ function setSlots(value){
  localStorage.setItem(preferenceKey(),value);
 }
 function selectedTab(reset=true){
- $('placeholders').value=localStorage.getItem(preferenceKey())||'blank';
+ const mods=tab==='Mods';
+ $('placeholders').hidden=mods;$('inclusion').hidden=!mods;
+ if(mods){
+  $('inclusion').value=localStorage.getItem(browseKey()+'|modInclusion')||'';
+  if(['included','unused'].includes($('filter').value)){
+   setInclusion($('filter').value);$('filter').value='';
+  }
+ }else $('placeholders').value=localStorage.getItem(preferenceKey())||'blank';
+ for(const opt of $('filter').options)if(['included','unused'].includes(opt.value))opt.hidden=mods;
  $('tabs').innerHTML=Object.entries(tabs).map(([k,i])=>'<button class="'+(tab===k?'active':'')+'" data-tab="'+k+'">'+icon(i)+k+'</button>').join('');
  $('category').textContent=tab==='All'?'All textures':tab;
  $('tabs').querySelector('.active').scrollIntoView({inline:'nearest',block:'nearest'});
@@ -209,7 +217,13 @@ function selectedTab(reset=true){
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.tab!==tab){saveCategory();restoreCategory(b.dataset.tab)}};
 for(const el of [$('tabs'),$('groups')])el.onwheel=e=>{if(el.scrollWidth>el.clientWidth){e.preventDefault();el.scrollLeft+=e.deltaY}};
 const options=(a,current)=>a.map(x=>'<option '+(x===current?'selected':'')+'>'+esc(x)+'</option>').join('');
+function setInclusion(value){
+ $('inclusion').value=value;
+ localStorage.setItem(browseKey()+'|modInclusion',value);
+}
+function stock(t){return tab==='Mods'&&!t.included&&t.library}
 function showSlots(){
+ if(tab==='Mods')return true;
  return ['unused','pruned'].includes($('filter').value)||$('placeholders').value!=='hide';
 }
 function matchesStatus(t,f){
@@ -236,6 +250,8 @@ function filter(reset){
   if(!names.includes(mod))mod='';
   $('mod').innerHTML='<option value="">All mods ('+names.length+')</option>'+options(names,mod);
   if(mod)subset=subset.filter(t=>t.users.includes(mod));
+  const inclusion=$('inclusion').value;
+  if(inclusion)subset=subset.filter(t=>matchesStatus(t,inclusion));
   const source=$('sourceFilter').value;
   if(source)subset=subset.filter(t=>t.sourceType===source);
  }
@@ -257,12 +273,13 @@ function filter(reset){
  draw(true);preview();
  if(reset)saveCategory();
 }
+$('inclusion').onchange=e=>{setInclusion(e.target.value);filter(true)};
 $('mod').onchange=e=>{mod=e.target.value;group='All';filter(true)};
 $('sourceFilter').onchange=()=>{group='All';filter(true)};
 $('groups').onclick=e=>{if(e.target.tagName==='BUTTON'){group=e.target.textContent;filter(true)}};
 $('search').oninput=$('sort').onchange=()=>filter(true);
 $('filter').onchange=()=>{
- if(['unused','pruned'].includes($('filter').value)&&$('placeholders').value==='hide')setSlots('blank');
+ if(tab!=='Mods'&&['unused','pruned'].includes($('filter').value)&&$('placeholders').value==='hide')setSlots('blank');
  filter(true);
 };
 $('placeholders').onchange=()=>{
@@ -271,9 +288,9 @@ $('placeholders').onchange=()=>{
  filter(true);
 };
 $('size').onclick=()=>{cardSize=cardSize===146?178:cardSize===178?110:146;draw(true);saveCategory()};
-const url=(t,kind='img')=>'/'+kind+'?'+encodeURIComponent(t.k)+'&'+epoch+'-'+t.rev+'&'+encodeURIComponent(pack.id);
+const url=(t,kind='img')=>'/'+(stock(t)?'reference':kind)+'?'+encodeURIComponent(t.k)+'&'+epoch+'-'+t.rev+'&'+encodeURIComponent(pack.id);
 let cols=5,rowHeight=160,drawKey='';
-function sourceLabel(t){return t.canVanilla?'Load vanilla':'Load mod texture'}
+function sourceLabel(t){return stock(t)?'Add to pack':t.canVanilla?'Load vanilla':'Load mod texture'}
 function sourceAction(t){return t.canVanilla?'loadVanilla':'loadMod'}
 function placeholder(t){
  if(!t.canVanilla&&!t.canMod)return '<div class="slot">'+icon('image')+'</div>';
@@ -283,24 +300,27 @@ function placeholder(t){
 function draw(force=false){
  const box=$('viewport'),grid=$('grid'),w=grid.clientWidth,gap=13;
  cols=Math.max(1,Math.floor((w+gap)/(cardSize+gap)));const width=(w+gap)/cols-gap;
- const art=Math.min(cardSize-48,Math.floor(width*.62));rowHeight=art+81;
+ const art=Math.min(cardSize-48,Math.floor(width*.62));rowHeight=art+(tab==='Mods'?93:81);
  const start=Math.max(0,Math.floor(box.scrollTop/rowHeight)-1)*cols,end=Math.min(items.length,start+(Math.ceil(box.clientHeight/rowHeight)+3)*cols);
  const signature=[w,start,end,rowHeight].join(',');
  if(force!==true&&drawKey===signature)return;drawKey=signature;
  grid.style.height=Math.ceil(items.length/cols)*rowHeight+'px';grid.style.setProperty('--art',art+'px');
  let html='';const slots=showSlots();
  for(let i=start;i<end;i++){
-  const t=items[i],slot=slots&&!t.included;
+  const t=items[i],slot=slots&&!t.included&&!stock(t);
   const reference=slot&&$('placeholders').value==='reference'&&(t.canVanilla||t.canMod);
-  const state=reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
-  html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
+  const state=tab==='Mods'?(t.included?(t.done?'Completed':'In Pack'):''):reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
+  html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(tab==='Mods'?'modCard ':'')+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
   (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,reference?'reference':'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
   (tab==='Mods'?'<span class="origin '+t.sourceType+'">'+t.sourceType+'</span>':'')+
   (t.missingSource?'':'<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>')+
-  (state?'<span class="status '+(reference?'reference':slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
+  (state?'<span class="status '+(reference?'reference':slot?'missing':t.done?'finished':tab==='Mods'?'included':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
  }
- grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Change the filter or show placeholders to add textures.')+'</p><button id="browseAll">Show all slots</button></div>';
- if($('browseAll'))$('browseAll').onclick=()=>{setSlots('blank');clearFilters()};
+ const noMods=tab==='Mods'&&!pack.mods&&!pack.modItems.length;
+ const hint=noMods?'Choose a mods folder when creating a pack.':tab==='Mods'?'Change the filters to see more textures.':'Change the filter or show placeholders to add textures.';
+ grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(noMods?'No mods folder selected':'No matching textures')+'</h2><p>'+hint+'</p>'+
+  (noMods?'':btn('browseAll',tab==='Mods'?'Show all textures':'Show all slots'))+'</div>';
+ if($('browseAll'))$('browseAll').onclick=()=>{if(tab==='Mods')setInclusion('');else setSlots('blank');clearFilters()};
 }
 $('groups').onscroll=saveCategory;
 $('viewport').onscroll=()=>{draw();saveCategory()};new ResizeObserver(()=>draw()).observe($('viewport'));
@@ -436,10 +456,10 @@ function textureMenu(card,t,point){
  if(!t||t.missingSource)return;
  const act=op=>()=>change(op,[t]);
  const copy=['copyTexture','Use in…','layers',()=>useIn(t)];
- const pick=['pickPng',t.included?'Replace with PNG…':'Choose PNG…','import',()=>pickPng(t)];
+ const pick=['pickPng',t.included||stock(t)?'Replace with PNG…':'Choose PNG…','import',()=>pickPng(t)];
  if(!t.included){
   const options=[];
-  if(t.canVanilla||t.canMod)options.push(['addStock',t.canMod?'Load mod texture':'Load vanilla texture','plus',act(sourceAction(t))]);
+  if(t.canVanilla||t.canMod)options.push(['addStock',stock(t)?'Add to pack':t.canMod?'Load mod texture':'Load vanilla texture','plus',act(sourceAction(t))]);
   if(t.library)options.push(['startBlank','Start with blank canvas','image',act('blankCanvas')]);
   options.push(pick);
   if(t.library||t.excluded||t.pruned||t.rev)options.push(null,copy);
@@ -517,7 +537,7 @@ function preview(){
  $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
  (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
  (!multi?modelDetails(t):'')+
- (!multi&&!t.included?'<div class="slotNote">'+(saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
+ (!multi&&!t.included?'<div class="slotNote">'+(stock(t)?'Original artwork · not in pack':saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
  (!multi&&(t.canVanilla||t.canMod)?btn(sourceAction(t),sourceLabel(t)+' · '+pack.resolution+'×','full vanillaButton','plus'):'')+
  '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
  (needsSettings?'<div class="data"><span>Resolution</span><select id="res">'+resolution(target)+'</select></div>'+
@@ -548,7 +568,7 @@ function preview(){
  const img=new Image();img.draggable=false;
  img.onload=()=>{
   if(id!==previewId)return;
-  const factor=compare?1:t.scale||1;
+  const factor=compare||stock(t)?1:t.scale||1;
   dimensions=[img.naturalWidth*factor,img.naturalHeight*factor];
   if(!multi)$('dims').textContent=dimensions.join(' × ')+' px';output();
   render(t,img,id);
@@ -585,7 +605,7 @@ function render(t,img,id){
   tools.insertAdjacentHTML('afterbegin',btn('hud','HUD layout','bare'));
   $('hud').onclick=()=>{clearInterval(frameTimer);if($('hud').classList.toggle('active'))hudPreview(t);else preview()};
  }
- const animated=t.animated&&img.naturalHeight>img.naturalWidth&&img.naturalHeight%img.naturalWidth===0;
+ const animated=(stock(t)?t.stockAnimated:t.animated)&&img.naturalHeight>img.naturalWidth&&img.naturalHeight%img.naturalWidth===0;
  let display=img;
  if(animated){
   const c=document.createElement('canvas');c.width=c.height=img.naturalWidth;
@@ -707,7 +727,7 @@ async function change(op,list=[...selection],openAfter=false){
   const result=await rpc(op,args);if(!result)return;
   for(const t of result.changes)Object.assign(lib.get(t.k),t);
   if(op==='prune'&&result.changes.length){
-   setSlots('blank');clearFilters(4);
+   if(tab==='Mods')setInclusion('');else setSlots('blank');clearFilters(4);
   }else{updateFooter();filter(false)}
   if(op==='remove'&&result.changes.length){
    const removed=result.changes.map(t=>lib.get(t.k)),current=pack;
@@ -824,7 +844,8 @@ async function useIn(t){
   dialog('Use in another project','<p>Open a second pack in a tab, then return here and choose Use in…</p>'+btn('another','Open pack','primary full','folder'));
   $('another').onclick=openPack;return;
  }
- const kind=t.included?'Working PNG':t.excluded||t.pruned?'Saved PNG':'Reference PNG';
+ const reference=stock(t);
+ const kind=reference?'Original PNG':t.included?'Working PNG':t.excluded||t.pruned?'Saved PNG':'Reference PNG';
  dialog('Use '+t.name+' in…','<p>'+kind+' from <strong>'+esc(pack.name)+'</strong>. The source stays unchanged. Copies keep their dimensions and animation metadata.</p>'+
   '<div class="path">'+esc(key)+'</div><div class="destinations">'+targets.map((p,i)=>
     '<label class="destination"><input type="checkbox" value="'+i+'" '+(p.check.unavailable?'disabled':'')+'><span><strong>'+esc(p.name)+'</strong> · Java '+esc(p.version)+
@@ -847,7 +868,7 @@ async function useIn(t){
   const chosen=checked().map(({id,key,check})=>({id,key,check,replace:check.conflict&&$('overwrite').checked}));
   modal.close();
   await wait('Copying texture…',async()=>{
-   const r=await rpc('transfer',{key,targets:chosen});
+   const r=await rpc('transfer',{key,reference,targets:chosen});
    if(r.errors.length)throw Error(num(r.copied.length)+' copied. '+r.errors.join('\n'));
    toast(t.name+' copied to '+r.copied.join(', ')+'.');
   });

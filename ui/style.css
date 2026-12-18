@@ -293,3 +293,12 @@ dialog button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 #menu #removeTexture,#removeTexture svg{color:#ffaba7}
 #undoRemove{margin-left:16px;border:1px solid #53826e;color:var(--accent);background:transparent;min-height:30px}
 #undoRemove:hover{background:var(--tint)}
+/* Reserve separate rows above and below the art and caption, even at 110px. */
+.modCard{padding:28px 8px 25px;gap:6px}
+.modCard .origin{top:7px;left:7px;line-height:13px;white-space:nowrap}
+.modCard .star{top:4px;right:4px}
+.modCard .status{top:auto;bottom:6px;left:7px;line-height:13px}
+.modCard .status.included{background:#203654;color:#add4ff}
+.modCard img,.modCard .cut{flex:none}
+.modCard .cut{line-height:17px}
+.modCard.placeholder .slot{flex:none}

@@ -1235,6 +1235,25 @@ fn shared_mod_references_include_inherited_textures_and_keep_one_copy() -> Resul
     assert!(p.work(handle).exists() && !p.work(STONE).exists());
     p.change(STONE, "loadVanilla", "", 16, None)?;
     assert!(p.work(STONE).exists());
+
+    // Removing an override leaves a saved PNG for Undo. Use in must copy the
+    // stock image being shown in Mods, without the removed image's metadata.
+    p.change(handle, "remove", "", 16, None)?;
+    p.change(handle, "blankCanvas", "", 16, None)?;
+    let side = format!("{handle}.mcmeta");
+    fs::write(p.work(&side), br#"{"texture":{"blur":true}}"#)?;
+    p.change(handle, "remove", "", 16, None)?;
+    p.save()?;
+    let source = p.dir.clone();
+    let target=s.call(json!({"op":"create","kind":"blank","version":0,"mods":0,"custom":true,"res":16,"name":"Target"}))?;
+    s.switch(&source)?;
+    let plans = s.transfer_targets(handle)?;
+    let sent = s.transfer(handle, &json!({"reference":true,"targets":plans}))?;
+    assert_eq!(sent["errors"], json!([]));
+    s.switch(Path::new(target["id"].as_str().unwrap()))?;
+    let p = s.pack.as_ref().unwrap();
+    assert_eq!(fs::read(p.work(handle))?, sample(16, 16)?);
+    assert!(!p.work(&side).exists());
     assert_eq!(fs::read(&jar)?, original);
     Ok(())
 }

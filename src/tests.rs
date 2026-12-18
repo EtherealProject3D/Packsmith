@@ -1187,6 +1187,7 @@ fn rename_on_disk_is_non_clobbering_and_reopens_by_the_same_id() -> Result<()> {
         assert_eq!(renamed["id"], r["id"]);
         assert!(!src.exists() && new.exists());
         assert_eq!(studio.recent_packs()[0]["path"], json!(new));
+        drop(studio);
         let mut reopened = Studio::new(root.clone());
         reopened.source = Some(new);
         assert_eq!(reopened.call(json!({"op":"openPack"}))?["id"], r["id"]);
@@ -1538,5 +1539,33 @@ fn mod_destinations_are_independent() -> Result<()> {
         sample(16, 16)?
     );
     assert_eq!(fs::read(a_file)?, replacement);
+    Ok(())
+}
+#[test]
+fn window_exclusion_and_handoff() -> Result<()> {
+    let t = tempdir()?;
+    let root = t.path().join("Private");
+    let mut a = Studio::new(root.clone());
+    a.location = Some(t.path().join("live"));
+    a.versions = vec![client(t.path())?];
+    let id = blank_tab(&mut a, "First", 32)?;
+    let b_id = blank_tab(&mut a, "Second", 16)?;
+    let mut b = Studio::new(root);
+    b.extra_window = true;
+    assert!(b.call(json!({"op":"init"}))?["pack"].is_null());
+    for path in [&id, &b_id] {
+        assert!(
+            b.open(path.clone())
+                .unwrap_err()
+                .to_string()
+                .contains("another Packsmith")
+        );
+    }
+    a.call(json!({"op":"closeTab","close":id}))?;
+    b.detached = Some(id.clone());
+    assert_eq!(b.call(json!({"op":"init"}))?["pack"]["id"], json!(id));
+    assert!(a.open(id.clone()).is_err());
+    drop(b);
+    a.open(id)?;
     Ok(())
 }

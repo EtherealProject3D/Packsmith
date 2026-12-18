@@ -12,6 +12,7 @@ mod tests;
 mod transfer;
 mod updates;
 mod upscale;
+mod windows;
 use anyhow::{Context, Result, bail, ensure};
 use desktop::{Editor, reveal, working_png};
 use pack::*;
@@ -59,6 +60,9 @@ fn unique(root: &Path, name: &str) -> PathBuf {
     d
 }
 struct Studio {
+    locks: HashMap<PathBuf, Vec<fs::File>>,
+    extra_window: bool,
+    detached: Option<PathBuf>,
     replacement: Option<replacement::Pending>,
     update: Option<updates::Offer>,
     staged: Option<tempfile::TempPath>,
@@ -82,6 +86,9 @@ impl Studio {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let studio = Self {
+            locks: HashMap::new(),
+            extra_window: false,
+            detached: None,
             replacement: None,
             update: None,
             staged: None,
@@ -104,6 +111,7 @@ impl Studio {
         studio
     }
     fn remember(&mut self) -> Result<()> {
+        let _lock = self.sync_recents()?;
         if let Some(p) = &self.pack {
             self.recent.retain(|d| d != &p.dir);
             self.recent.insert(0, p.dir.clone());
@@ -121,6 +129,7 @@ impl Studio {
         {
             current.save()?;
         }
+        self.claim_tab(&pack.dir, &pack.p)?;
         if let Some(previous) = self.pack.replace(pack) {
             self.parked.insert(previous.dir.clone(), previous);
         }
@@ -212,18 +221,26 @@ impl Studio {
                 self.staged = Some(offer.download(field("version"))?);
                 return Ok(V::Null);
             }
+            "newWindow" => {
+                windows::launch(None)?;
+                return Ok(V::Null);
+            }
             "init" => {
+                let detached = self.detached.is_some();
                 let mut error = None;
-                if let Some(d) = self.recent.first().cloned()
+                if let Some(d) = self.startup()?
                     && let Err(e) = self.open(d)
                 {
                     error = Some(format!("Could not reopen the last project. {e:#}"))
                 }
                 return Ok(
-                    json!({"catalog":self.catalog(),"pack":self.pack.as_ref().map(Pack::overview),"error":error}),
+                    json!({"catalog":self.catalog(),"pack":self.pack.as_ref().map(Pack::overview),"error":error,"detached":detached}),
                 );
             }
-            "catalog" => return Ok(self.catalog()),
+            "catalog" => {
+                self.sync_recents()?;
+                return Ok(self.catalog());
+            }
             "openMod" => {
                 let Some(path) = FileDialog::new()
                     .set_title("Select the mod project or source resources folder")
@@ -246,18 +263,39 @@ impl Studio {
                 self.switch(Path::new(field("to")))?;
                 return Ok(self.pack.as_ref().unwrap().overview());
             }
-            "closeTab" => {
+            "closeTab" | "detach" => {
                 let target = Path::new(field("close"));
                 let current = self.pack.as_ref().context("No active project.")?;
-                if current.dir == target {
+                let current_id = current.dir.clone();
+                let moving = self
+                    .pack
+                    .iter()
+                    .chain(self.parked.values())
+                    .find(|p| p.dir == target)
+                    .context("Choose an open project.")?;
+                if op == "detach" {
+                    location::check_location(&moving.dir, &moving.p)?;
+                }
+                if current_id == target {
                     if self.parked.is_empty() {
+                        if op == "detach" {
+                            windows::launch(Some(target))?;
+                        }
                         self.pack = None;
+                        self.locks.remove(target);
                         return Ok(V::Null);
                     }
                     let next = Path::new(field("to"));
                     ensure!(self.parked.contains_key(next), "Select another open tab.");
                     self.switch(next)?;
                 }
+                if op == "detach"
+                    && let Err(e) = windows::launch(Some(target))
+                {
+                    self.switch(&current_id)?;
+                    return Err(e);
+                }
+                self.locks.remove(target);
                 self.parked.remove(target).context("Project is not open.")?;
                 return Ok(self.pack.as_ref().unwrap().overview());
             }
@@ -542,6 +580,9 @@ impl App {
         )?
         .to_rgba8();
         let icon = Icon::from_rgba(img.clone().into_raw(), img.width(), img.height())?;
+        let extra_window = std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--new-window");
         let window = event.create_window(
             Window::default_attributes()
                 .with_title(concat!(
@@ -553,7 +594,7 @@ impl App {
                 .with_inner_size(LogicalSize::new(1420, 900))
                 .with_min_inner_size(LogicalSize::new(920, 620))
                 .with_window_icon(Some(icon))
-                .with_maximized(true),
+                .with_maximized(!extra_window),
         )?;
         let (tx, rx) = mpsc::channel::<(Request<Vec<u8>>, wry::RequestAsyncResponder)>();
         let progress = Arc::<upscale::Progress>::default();
@@ -562,6 +603,10 @@ impl App {
         std::thread::spawn(move || {
             let mut studio = Studio::new(root);
             studio.progress = worker_progress;
+            studio.extra_window = extra_window;
+            if extra_window {
+                studio.detached = std::env::args_os().nth(2).map(PathBuf::from);
+            }
             for (req, reply) in rx {
                 let (status, mime, data) = match studio.route(req) {
                     Ok((m, b)) => (200, m, b),

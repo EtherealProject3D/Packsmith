@@ -319,3 +319,6 @@ dialog .updatePreference{display:flex;align-items:center;gap:9px;border-top:1px 
 .projectTab.active .cut{color:white}
 .editingMod .destinationPath{color:#ffc36a}
 @media(max-width:1200px){.projectTab .tabRes{display:none}}
+header #newWindow i{display:inline-flex}
+.projectTab .tabName{touch-action:none;cursor:grab}
+.projectTab .tabName.detaching{opacity:.5;cursor:grabbing}

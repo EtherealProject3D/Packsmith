@@ -14,7 +14,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
 };
 
-fn file_id(path: &Path) -> Option<String> {
+pub(crate) fn file_id(path: &Path) -> Option<String> {
     let f = fs::OpenOptions::new()
         .access_mode(0)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
@@ -188,6 +188,7 @@ impl Studio {
                 p.live = Some(path.into())
             }
             let next = Pack::load(dir.clone(), p, false)?;
+            self.claim_tab(&dir, &next.p)?;
             next.save()?;
             self.parked.remove(&dir);
             if self.pack.as_ref().is_some_and(|current| current.dir == dir) {

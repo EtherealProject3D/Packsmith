@@ -121,19 +121,41 @@ function clearProject(){
  $('welcome').hidden=false;$('grid').replaceChildren();$('art').replaceChildren();$('info').replaceChildren();
  $('footerMsg').textContent='No open projects';$('saved').textContent='';renderProjects();
 }
-async function projectAction(id,close=false){
+async function projectAction(id,close=false,detach=false){
  if(busy||modal.open||!workspaces.has(id)||(!close&&pack?.id===id))return;
  saveCategory();
  const ids=[...workspaces.keys()],idx=ids.indexOf(id);
  const next=pack?.id===id?ids[idx+1]||ids[idx-1]:pack?.id;
- await wait(close?'Closing project…':'Switching project…',async()=>{
-  const data=await rpc(close?'closeTab':'switchTab',close?{close:id,to:next}:{to:id});
+ if(detach){rememberView();localStorage.setItem('detach|'+id,JSON.stringify(workspaces.get(id).view||null))}
+ await wait(detach?'Moving project…':close?'Closing project…':'Switching project…',async()=>{
+  const data=await rpc(detach?'detach':close?'closeTab':'switchTab',close?{close:id,to:next}:{to:id});
   if(close)workspaces.delete(id);
   if(!data)clearProject();
   else if(pack.id===data.id)renderProjects();
   else load(data);
  });
 }
+$('newWindow').onclick=()=>wait('Opening window…',()=>rpc('newWindow'));
+let draggingTab;
+$('projects').onpointerdown=e=>{
+ const button=e.target.closest('.tabName');
+ if(!button||e.button||busy)return;
+ const row=button.closest('.projectTab');
+ draggingTab={id:[...workspaces.keys()][+row.dataset.idx],pointer:e.pointerId,button};
+ button.setPointerCapture(e.pointerId);
+};
+const outside=e=>e.clientX<0||e.clientX>=innerWidth||e.clientY<0||e.clientY>=innerHeight;
+function resetTabDrag(){draggingTab?.button.classList.remove('detaching');draggingTab=null}
+$('projects').onpointermove=e=>{
+ if(draggingTab?.pointer===e.pointerId)draggingTab.button.classList.toggle('detaching',outside(e));
+};
+$('projects').onpointercancel=resetTabDrag;
+$('projects').onpointerup=e=>{
+ if(draggingTab?.pointer!==e.pointerId)return;
+ const id=draggingTab.id;
+ resetTabDrag();
+ if(outside(e))projectAction(id,true,true);
+};
 $('projects').onclick=e=>{
  if(e.target.closest('#project'))return;
  const row=e.target.closest('.projectTab');if(!row)return;
@@ -532,6 +554,8 @@ $('grid').oncontextmenu=e=>{
  textureMenu(card,items[i],{x:e.clientX,y:e.clientY});
 };
 document.onkeydown=e=>{
+ if(e.key==='Escape')resetTabDrag();
+ if(!modal.open&&e.ctrlKey&&e.key.toLowerCase()==='n'){e.preventDefault();$('newWindow').click();return}
  if(!menu.hidden){
   if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();dismissMenu(true)}
   if(['ArrowDown','ArrowUp'].includes(e.key)){
@@ -1143,7 +1167,8 @@ function projectMenu(){
  const entries=[
   ['prefs','Pack settings…','edit',()=>wizard('settings')],
   ['show','Project folder','folder',()=>rpc('folder')],
-  ['projectEditor','Default editor…','image',defaultEditor]
+  ['projectEditor','Default editor…','image',defaultEditor],
+  ['detach','Move tab to new window','layers',()=>projectAction(pack.id,true,true)]
  ];
  if(pack.modSource)return popup($('project'),entries.slice(1));
  if(pack.live)entries.push(['renamePack','Rename Pack…','edit',renamePack]);
@@ -1227,6 +1252,11 @@ setInterval(async()=>{
 },1800);
 wait('Reading Minecraft textures…',async()=>{
  const r=await rpc('init');cat=r.catalog;
+ if(r.detached&&r.pack){
+  const key='detach|'+r.pack.id;
+  try{workspaces.set(r.pack.id,{view:JSON.parse(localStorage.getItem(key))})}catch{}
+  localStorage.removeItem(key);
+ }
  if(r.pack)load(r.pack);else clearProject();
  if(r.error)toast(r.error);
 });

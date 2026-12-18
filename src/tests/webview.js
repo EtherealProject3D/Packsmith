@@ -73,7 +73,14 @@
  await until(()=>!busy&&!items.length&&$('undoRemove')&&!modal.open,'Immediate removal with hidden tile');
  $('undoRemove').click();
  await until(()=>!busy&&firstBlock.included&&items.length===1,'Undo reappears');
- contextMenu();$('originalTexture').click();$('confirmOriginal').click();
+ slots('blank');
+ contextMenu();$('removeTexture').click();
+ await until(()=>!busy&&firstBlock.canReinclude,'Recovery file present');
+ card().querySelector('.loadSlot').click();
+ assert(!$('reinclude')&&!$('info').innerText.includes('Reinclude saved PNG'),'Keep recovery out of plus and preview');
+ dismissMenu();contextMenu();$('reinclude').click();
+ await until(()=>!busy&&firstBlock.included,'Reinclude from right click');
+ contextMenu();assert(!$('reinclude'),'Included texture has no reinclude option');$('originalTexture').click();$('confirmOriginal').click();
  await until(()=>!busy&&firstBlock.scale===2,'Original at pack resolution');
  slots('blank');
  $('viewport').scrollTop=720;

@@ -556,13 +556,22 @@ impl Pack {
     pub fn item(&self, k: &str) -> V {
         let a = &self.assets[k];
         let state = self.p.states.get(k).cloned().unwrap_or_default();
+        let excluded = !state.included
+            && self.p.live.is_some()
+            && a.stamp == 0
+            && state.working
+            && self.dir.join("Excluded").join(k).is_file();
+        let saved = excluded
+            || (!state.included
+                && self.p.live.is_none()
+                && (a.stamp != 0 || a.imported && self.dir.join("Source").join(k).is_file()));
         json!({"k":k,"base":a.base_width(k),"imported":a.imported,"modded":a.modded,"animated":a.animated,"stockAnimated":a.stock_animated,"rev":a.stamp,
             "scale":self.preview_scale(k),"library":!a.bytes.is_empty(),
             "canVanilla":!state.included && a.stamp==0 && a.vanilla(k),
             "canMod":!state.included && a.stamp==0 && a.modded && !a.bytes.is_empty(),
             "beforeSource":state.before_source.is_some() && state.included,
             "pruned":state.pruned && !state.included,
-            "excluded":self.p.live.is_some() && a.stamp==0 && state.working && self.dir.join("Excluded").join(k).is_file(),
+            "excluded":excluded,"canReinclude":saved,
             "modified":a.stamp!=0 && a.stamp!=state.prepared,"fav":state.favorite,"included":state.included,"done":state.complete})
     }
     pub fn overview(&self) -> V {
@@ -802,6 +811,20 @@ impl Pack {
             "loadVanilla" | "loadMod" => return self.load_source(k, op == "loadMod"),
             "blankCanvas" | "replaceOriginal" => return self.start_texture(k, op == "blankCanvas"),
             "restoreSaved" => return self.restore_saved(k),
+            "reinclude" => {
+                ensure!(
+                    self.item(k)["canReinclude"] == true,
+                    "The saved PNG is no longer available."
+                );
+                if self.p.live.is_some() {
+                    self.transfer_check(k)?;
+                    self.reinclude_live(k)?;
+                }
+                let s = self.p.states.entry(k.to_owned()).or_default();
+                s.included = true;
+                s.pruned = false;
+                s.complete = s.removed_completion.take().unwrap_or(false);
+            }
             "undoRemove" => {
                 let complete = self
                     .p

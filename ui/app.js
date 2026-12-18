@@ -462,6 +462,7 @@ function textureMenu(card,t,point,fromPlus=false){
   if(t.canVanilla||t.canMod)options.push(['addStock',stock(t)?'Add to pack':t.canMod?'Load mod texture':'Load vanilla texture','plus',act(sourceAction(t))]);
   if(!fromPlus&&stock(t))options.push(['startBlank','Start with blank canvas','image',act('blankCanvas')]);
   options.push(pick);
+  if(!fromPlus&&t.canReinclude)options.push(['reinclude','Reinclude saved PNG','update',act('reinclude')]);
   if(!fromPlus&&(t.library||t.excluded||t.pruned||t.rev))options.push(null,copy);
   return popup(card,options,point);
  }
@@ -544,16 +545,16 @@ function preview(){
  '<div class="data"><span>Preparation</span><select id="method"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option><option value="blank">Blank canvas</option><option value="original">Original size</option></select></div><div id="output" class="sub"></div>':'')+
  (multi?(pending.length?btn('markDone','Mark '+num(pending.length)+' done','primary full','check'):'')+
   (prepare.length?btn('prepare',(needsSettings?'Prepare ':'Reinclude ')+num(prepare.length)+' PNGs',pending.length?'full':'primary full','plus'):''):
-  (saved?btn(t.pruned?'recover':'prepare','Reinclude saved PNG','primary full','plus'):t.rev?btn('openEditor','Open PNG in editor','primary full','edit')+btn('folder','Show PNG in folder','full','folder'):
+  (saved?'':t.rev?btn('openEditor','Open PNG in editor','primary full','edit')+btn('folder','Show PNG in folder','full','folder'):
    '<div class="row prepareRow">'+btn('prepare','Prepare PNG','primary','plus')+btn('prepareOpen','Prepare &amp; open','','edit')+'</div>')+
   '<div class="data editorChoice"><span>Default editor</span>'+btn('editorChoice','<span class="cut">'+esc(cat.editor.label)+'</span>'+icon('down'),'bare')+'</div>')+
  '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace with PNG…','','import'))+
  (t.included&&!multi?btn('done',t.done?'Reopen':'Mark done','','check'):btn('favorite',t.fav?'Unfavorite':'Favorite','','star'))+'</div>'+
  '<div class="row small">'+(t.rev&&!multi?btn('resize','Resize','bare')+btn('restore','Restore','bare')+btn('undo','Undo','bare'):'')+
  ([...selection].some(x=>x.included)?btn('remove','Remove','bare'):'')+
- (t.rev&&!t.included&&!saved&&!multi?btn('prepare','Reinclude','bare'):'')+'</div>'+
+ '</div>'+
  (!multi&&t.beforeSource?btn('restoreSaved','Restore saved PNG','full','image'):'')+
- '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'This PNG is stored outside the pack. Reinclude it to restore your edits.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):pack.blank?'The preview shows the source for reference. Blank canvas creates a transparent PNG at your chosen scale.':'Prepare a working copy for your editor. The source stays untouched.')+'</p>';
+ '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'Right-click the tile to bring back your saved PNG.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):pack.blank?'The preview shows the source for reference. Blank canvas creates a transparent PNG at your chosen scale.':'Prepare a working copy for your editor. The source stays untouched.')+'</p>';
  if($('method')){
   $('method').value=method;
   $('method').onchange=e=>{method=e.target.value;output()};
@@ -742,7 +743,7 @@ async function change(op,list=[...selection],openAfter=false){
   if(op==='restoreSaved')return toast('Saved PNG restored.');
   if(cleanup)return toast(num(result.changes.length)+(op==='prune'?' moved to saved copies.':' restored to the pack.'));
   if(op==='markDone')return toast(num(result.changes.length)+' marked complete.');
-  toast(({prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:'Original texture added to pack',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
+  toast(({prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:'Original texture added to pack',reinclude:'Saved PNG restored',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
  });
 }
 $('info').onclick=async e=>{

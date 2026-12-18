@@ -1,0 +1,39 @@
+# Packsmith changelog
+
+## 0.3.1 (unreleased)
+
+### Changed
+
+- Every category follows the active resource pack tab. The separate My Pack view is gone.
+- New Pack starts blank, copies vanilla, copies an existing pack or converts an older pack for a selected Java version. Blank packs require a base resolution.
+- Open Pack opens folders, ZIPs and recent packs. A first-open warning lets you edit the original, create a separate copy or cancel.
+- Reorganized the texture tabs and subcategories. Inventory icons, placed surfaces and UI graphics have separate groups. All includes unclassified paths.
+
+### Added
+
+- Choose hidden, blank or reference placeholders for each category. Packsmith remembers that choice, the last category and individual scroll positions for each pack across restarts.
+- Rename Pack renames the folder or ZIP on disk. Reopening a moved or renamed pack reconnects its history when Packsmith recognizes it.
+- The Mods tab filters shared, mod-specific and unknown textures. Model details identify mixed sources. Edits use the original texture path inside your active pack.
+- Right-click a tile to choose a PNG or drop one from Explorer. Packsmith copies it under the correct name, asks before overwriting and offers to resize mismatched images.
+
+### Fixed
+
+- A different resource pack at a previously used location must pass the first-open check.
+- Checking for updates handles a repository that has no full releases yet.
+
+### Known limitations
+
+- Reopen moved packs from their new location. Matching after a move across drives depends on a unique match with the saved information.
+- Model references generated at runtime or by custom renderers may be unavailable.
+
+## [0.3.0](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.0-alpha)
+
+Added on-demand GitHub update checks, verified downloads and restart with a backup of the previous executable.
+
+## [0.2.0](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.2.0-alpha)
+
+Added direct pack opening, Java pack conversion and copying textures between open packs.
+
+## [0.1.0](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.1.0-alpha)
+
+Introduced the Windows resource pack studio with texture browsing, previews and external PNG editing.

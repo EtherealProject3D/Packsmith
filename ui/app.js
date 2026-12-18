@@ -76,12 +76,36 @@ function failure(e){
 window.onunhandledrejection=e=>failure(e.reason);
 // Keep lightweight view state here. The Rust worker owns each tab's pack files.
 const workspaces=new Map();
+// The private pack id survives a move or rename. Category preferences never
+// enter the resource pack. Save on scroll so closing Windows needs no unload RPC.
+function browseKey(){return 'packsmith.browse.'+pack.id}
+function saveCategory(){
+ if(!pack||document.body.classList.contains('noProject'))return;
+ const id=browseKey();
+ localStorage.setItem(id,tab);
+ localStorage.setItem(id+'|'+tab,JSON.stringify({group,mod,cardSize,
+  scroll:$('viewport').scrollTop,strip:$('groups').scrollLeft,
+  query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex}));
+}
+function restoreCategory(next){
+ tab=Object.hasOwn(tabs,next)?next:'Blocks';
+ let view={};
+ try{view=JSON.parse(localStorage.getItem(browseKey()+'|'+tab))||{}}catch{}
+ group=view.group||'All';mod=view.mod||'';cardSize=view.cardSize||146;
+ $('search').value=view.query||'';$('filter').value=view.status||'';$('sort').selectedIndex=view.sort||0;
+ selectedTab(false);
+ $('groups').scrollLeft=view.strip||0;
+ $('viewport').scrollTop=view.scroll||0;
+ draw(true);
+ saveCategory();
+}
 function rememberView(){
+ saveCategory();
  if(!pack)return;
  const entry=workspaces.get(pack.id);if(!entry)return;
  entry.view={tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor,
   query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex,
-  active:active?.k,selected:[...selection].map(t=>t.k),scroll:$('viewport').scrollTop,
+  strip:$('groups').scrollLeft,active:active?.k,selected:[...selection].map(t=>t.k),scroll:$('viewport').scrollTop,
   side:document.querySelector('aside').scrollTop,prep:$('method')?.value,res:$('res')?.value};
 }
 function renderProjects(){
@@ -101,6 +125,7 @@ function clearProject(){
 }
 async function projectAction(id,close=false){
  if(busy||modal.open||!workspaces.has(id)||(!close&&pack?.id===id))return;
+ saveCategory();
  const ids=[...workspaces.keys()],idx=ids.indexOf(id);
  const next=pack?.id===id?ids[idx+1]||ids[idx-1]:pack?.id;
  await wait(close?'Closing project…':'Switching project…',async()=>{
@@ -135,11 +160,11 @@ function load(p){
   $('search').value=view.query;$('filter').value=view.status;$('sort').selectedIndex=view.sort;
   active=lib.get(view.active);selection=new Set(view.selected.map(k=>lib.get(k)).filter(Boolean));
   selectedTab(false);
-  $('viewport').scrollTop=view.scroll;draw(true);
+  $('groups').scrollLeft=view.strip;$('viewport').scrollTop=view.scroll;draw(true);saveCategory();
   document.querySelector('aside').scrollTop=view.side;
   if($('method')&&view.prep){$('method').value=method=view.prep;$('res').value=view.res;target=+view.res}
  }else{
-  tab='Blocks';mode='2D';tile=3;rotX=-23;rotY=-35;cardSize=146;clearFilters();
+  mode='2D';tile=3;rotX=-23;rotY=-35;restoreCategory(localStorage.getItem(browseKey()));
   document.querySelector('aside').scrollTop=0;
  }
  if(!view&&p.warnings.length)dialog('Library notes','<p class="error">'+esc(p.warnings.join('\n'))+'</p>');
@@ -170,7 +195,7 @@ function selectedTab(reset=true){
  $('tabs').querySelector('.active').scrollIntoView({inline:'nearest',block:'nearest'});
  updateFooter();filter(reset);
 }
-$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab;clearFilters()}};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.tab!==tab){saveCategory();restoreCategory(b.dataset.tab)}};
 for(const el of [$('tabs'),$('groups')])el.onwheel=e=>{if(el.scrollWidth>el.clientWidth){e.preventDefault();el.scrollLeft+=e.deltaY}};
 const options=(a,current)=>a.map(x=>'<option '+(x===current?'selected':'')+'>'+esc(x)+'</option>').join('');
 function showSlots(){
@@ -226,7 +251,7 @@ $('placeholders').onchange=()=>{
  if(['unused','pruned'].includes($('filter').value))$('filter').value='';
  filter(true);
 };
-$('size').onclick=()=>{cardSize=cardSize===146?178:cardSize===178?110:146;draw(true)};
+$('size').onclick=()=>{cardSize=cardSize===146?178:cardSize===178?110:146;draw(true);saveCategory()};
 const url=(t,kind='img')=>'/'+kind+'?'+encodeURIComponent(t.k)+'&'+epoch+'-'+t.rev+'&'+encodeURIComponent(pack.id);
 let cols=5,rowHeight=160,drawKey='';
 function sourceLabel(t){return t.canVanilla?'Load vanilla':'Load mod texture'}
@@ -257,7 +282,8 @@ function draw(force=false){
  grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Change the filter or show placeholders to add textures.')+'</p><button id="browseAll">Show all slots</button></div>';
  if($('browseAll'))$('browseAll').onclick=()=>{setSlots('blank');clearFilters()};
 }
-$('viewport').onscroll=draw;new ResizeObserver(()=>draw()).observe($('viewport'));
+$('groups').onscroll=saveCategory;
+$('viewport').onscroll=()=>{draw();saveCategory()};new ResizeObserver(()=>draw()).observe($('viewport'));
 function choose(i,ctrl,shift){
  const t=items[i];if(!t)return;
  if(shift)selection=new Set(items.slice(Math.min(anchor,i),Math.max(anchor,i)+1));
@@ -860,7 +886,7 @@ $('project').onclick=async()=>{
   };
  }
 };
-$('progress').onclick=()=>{if(pack){tab='All';clearFilters();$('filter').value='included';filter(true)}};
+$('progress').onclick=()=>{if(pack){saveCategory();tab='All';clearFilters();$('filter').value='included';filter(true)}};
 $('prune').onclick=()=>{
  const included=pack.items.filter(t=>t.included);
  const pending=included.filter(t=>!t.done);

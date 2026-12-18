@@ -6,7 +6,7 @@ A standalone resource pack studio for Minecraft Java Edition on Windows x64. Run
 
 ## Update Packsmith
 
-Choose **Check for updates** in the bottom-right corner to compare your installed version with published releases from [EtherealProject3D/Packsmith](https://github.com/EtherealProject3D/Packsmith/releases). Version 0.3.1 looks for full releases by default. Packsmith checks only when you ask. Private releases require repository access and an existing sign-in through Git for Windows installed in its default location.
+Choose **Check for updates** in the bottom-right corner to compare your installed version with published releases from [EtherealProject3D/Packsmith](https://github.com/EtherealProject3D/Packsmith/releases). Packsmith looks for full releases by default. Packsmith checks only when you ask. Private releases require repository access and an existing sign-in through Git for Windows installed in its default location.
 
 Review the release notes, then choose **Update and restart** or **Later**. Packsmith verifies the size and SHA-256 of the Windows download against GitHub's release metadata. It keeps the previous executable as a `.bak` file beside the app and restores it if Windows cannot start the replacement. Keep Packsmith in a writable folder. The restart reopens the most recent project. You can reopen other tabs from **Open pack → Recent Packs**.
 
@@ -17,18 +17,20 @@ Review the release notes, then choose **Update and restart** or **Later**. Packs
 3. Click a thumbnail. Use **2D** to zoom, **3D** to rotate, or **Tiling** to try 2×2 through 8×8 patterns. Use the expand icon for a larger preview.
 4. If the PNG is missing, choose **Prepare & open** to create the file and launch your editor, or **Prepare PNG** to create the file only. New folder projects put textures in `<pack name>/assets/<namespace>/textures/`. **Show PNG in folder** selects the exact working file in Explorer.
 5. Use **Open PNG in editor** to reopen a working copy. Click the app name beside **Default editor** in the preview, or choose **Default editor** in the project menu, to pick another editor's .exe, PhotoCraft or the Windows default. Packsmith remembers your choice across projects without changing Windows settings. Keep layered files separately. Export a PNG over the working copy, or use **Replace with PNG…** to pick a file saved elsewhere. Packsmith checks for edits while the project is open. **Original** displays the source for comparison.
-6. Choose **Hide placeholders** to review your textures. **Mark done** tracks progress. In a live folder, **Exclude** moves the PNG and its metadata into private project storage after confirmation. Find it in the library and select **Reinclude saved PNG** to put it back. **Restore** returns to the source image. **Undo** retrieves one previous copy when available.
+6. Choose **Hide placeholders** to review your textures. **Mark done** tracks progress. **Remove** immediately moves the PNG and its metadata out of the active pack. Click **Undo** in the notification to restore the artwork and its completion status, even if the tile is hidden. You can also find the saved tile later and select **Reinclude saved PNG**. For ZIPs, choose **Save ZIP** to write back to the archive.
 7. **Pack folder** opens the playable resource pack. Enable it in Minecraft under Options → Resource Packs and reload resources after making changes. **Export ZIP** is optional. For folder projects it includes all files in the folder, so keep layered artwork and unrelated files elsewhere. Only distribute assets you have permission to share.
 
 ## Partial packs and placeholders
 
-The active pack tab determines the contents of every category. Open **Placeholders** to choose **Hide placeholders** for included PNGs only, **Blank placeholders** for named empty tiles or **Vanilla placeholders** for reference artwork. A reference badge identifies each missing PNG. **Saved** means Packsmith has a copy outside the pack. Switching views leaves your files untouched.
+The active pack tab determines the contents of every category. Use the selector beside the texture count to choose **Hide placeholders** for included PNGs only, **Blank placeholders** for named empty tiles or **Vanilla placeholders** for reference artwork. A reference badge identifies each missing PNG. **Saved** means Packsmith has a copy outside the pack. Switching views leaves your files untouched.
 
-Right-click a tile and choose **Replace with PNG…** or drag one PNG from Windows Explorer onto it. Packsmith uses the tile’s exact namespace, folder and filename. It asks before replacing existing work. If the size differs, keep the original resolution or resize to match the pack. The file you picked stays where it was. Canceling a prompt leaves the pack unchanged.
+Click **+** or right-click an empty tile to open a menu. Choose **Load vanilla texture**, **Start with blank canvas** or **Choose PNG…**. A blank canvas is a transparent PNG at your pack’s base resolution. Opening or dismissing the menu leaves the pack unchanged.
 
-Click the **+** in a checkerboard tile to **Load vanilla**. To preview first, click the texture name and use **Load vanilla** in the preview panel when ready. Packsmith adds the PNG and any companion metadata from the project's Java client at the project's base resolution. It leaves the texture unfinished. Use **Open PNG in editor** to edit it or **Mark done** to keep it during cleanup. The action is available only for missing textures that exist in the selected Java client.
+Right-click an included texture and choose **Replace with PNG…** or drag one PNG from Windows Explorer onto the tile. Packsmith uses the tile’s exact namespace, folder and filename. It asks before replacing existing work. If the size differs, keep the original resolution or resize to match the pack. The file you picked stays where it was. Canceling a prompt leaves the pack unchanged.
 
-For a mod-only texture, **Load mod texture** uses the matching reference from the project's mods folder. A custom entry with no matching reference has no quick-load button.
+To preview a vanilla texture first, click the texture name and use **Load vanilla** in the preview panel when ready. Packsmith adds the PNG and any companion metadata from the project's Java client at the project's base resolution. It leaves the texture unfinished. Use **Open PNG in editor** to edit it or **Mark done** to keep it during cleanup. The action is available only for missing textures that exist in the selected Java client.
+
+**Replace with original** copies the matching original artwork and companion metadata from the client or mod into the pack at the pack’s resolution. Confirm the replacement in the menu. **Remove** takes the file out of your pack instead.
 
 On a **Saved** tile, **Reinclude saved PNG** brings back your previous work. If you load a vanilla or mod texture instead, Packsmith keeps the saved artwork and metadata. Select **Restore saved PNG** to return to that copy. Restoring replaces the current working texture and asks for confirmation.
 
@@ -37,14 +39,14 @@ To make a glass-only pack from a larger pack, use **New pack → From Existing P
 1. Choose **Blocks → Glass**. Select the textures you want to keep, or click a tile and press **Ctrl + A** to select the filtered results.
 2. Use **Mark done** for one PNG or **Mark … done** for a group. This marks only textures already in the pack. Prepare missing PNGs first if you want to include them.
 3. Choose **Completed first** or **Unfinished first** in the sort menu. The status menu can show just **Completed**, **Unfinished in pack**, **Missing** or **Removed by cleanup**.
-4. Select **Keep completed only…** and review the counts. Cleanup covers the whole project, including hidden textures and unfinished edits. Confirming moves unfinished PNGs and companion metadata out of a live folder immediately. Models, credits and other files stay in place. For a ZIP working copy, use **Save ZIP** to update the original archive.
-5. Use **Restore removed** to bring back all remaining cleanup copies or select a saved tile and choose **Reinclude saved PNG**. Keep the private project folder under **Packs** for recovery.
+4. Open the three-dot menu beside the grid size button, select **Keep completed only…** and review the counts. Cleanup covers the whole project, including hidden textures and unfinished edits. Confirming moves unfinished PNGs and companion metadata out of a live folder immediately. Models, credits and other files stay in place. For a ZIP working copy, use **Save ZIP** to update the original archive.
+5. Use **Restore removed** in the same menu to bring back all remaining cleanup copies or select a saved tile and choose **Reinclude saved PNG**. Keep the private project folder under **Packs** for recovery.
 
 For a new pack with just a few custom textures, you can also start with **Blank Pack** and prepare only the files you want.
 
 ## Working with multiple projects
 
-Click **+** beside the project tabs to open a folder, ZIP or recent pack. Use **New pack** to create or copy a pack. Opening a project that's already open switches to its tab. Each tab keeps its category, search, filters, selection, scroll position and preview settings while open.
+Use the arrow on the active project tab for settings, renaming and editor preferences. Click **+** beside the project tabs to open a folder, ZIP or recent pack. Use **New pack** to create or copy a pack. Opening a project that's already open switches to its tab. Each tab keeps its category, search, filters, selection, scroll position and preview settings while open.
 
 Click **×** on a tab to close it. Its files stay on disk. When you restart Packsmith, only the most recent project reopens automatically. Packsmith remembers each pack’s last category and each category’s scroll position and placeholder mode across restarts.
 
@@ -70,7 +72,7 @@ Click **Open pack → Open folder** and choose the folder containing `pack.mcmet
 
 ## Convert an older Java pack
 
-Choose **New pack → Convert Older Pack** for a folder or ZIP. For the open project, click its name and choose **Convert current pack…**. Conversion uses the current working files, including any ZIP edits you have already saved in the working folder. Choose the target Java client, game profile and a new folder name. The newest installed client is selected by default.
+Choose **New pack → Convert Older Pack** for a folder or ZIP. For the open project, open the active tab’s dropdown and choose **Convert current pack…**. Conversion uses the current working files, including any ZIP edits you have already saved in the working folder. Choose the target Java client, game profile and a new folder name. The newest installed client is selected by default.
 
 **Convert a copy** preserves the source. It updates the format in `pack.mcmeta`, checks known texture renames against the target client, moves companion metadata and updates direct texture references in model files. When both client versions are installed, matching original client images can identify additional renames while retaining your custom artwork.
 
@@ -84,13 +86,17 @@ Open your destination packs in tabs. On the source tab, right-click a texture or
 
 When you first open an unfamiliar pack, check its name and path. **Edit Original** changes a folder immediately. For a ZIP, **Save ZIP** writes your working copy back to the archive after confirmation. **Export ZIP** saves elsewhere. **Create a Copy** opens **New pack → From Existing Pack** with the source selected. Give the copy its own name and check the destination. It keeps the source files, including credits and models, and starts its own progress history.
 
-Click the pack name and choose **Rename Pack…** to rename the folder or ZIP on disk. If you move or rename it in Explorer, use **Open pack** to select its new location. Packsmith uses Windows file identity to reconnect it with its history. Across drives, recognition depends on a unique match to the saved pack information. If Packsmith asks about an unfamiliar pack, check the location before continuing.
+Open the active tab’s dropdown and choose **Rename Pack…** to rename the folder or ZIP on disk. If you move or rename it in Explorer, use **Open pack** to select its new location. Packsmith uses Windows file identity to reconnect it with its history. Across drives, recognition depends on a unique match to the saved pack information. If Packsmith asks about an unfamiliar pack, check the location before continuing.
 
 Keep the **Packs** folder beside the executable. It contains private tracking data, ZIP working copies and backups. Back up that folder and the playable packs in **resourcepacks**. Keep your original Java client and mod JARs available for previews. Older projects with private Source and Work folders can be exported to ZIP, then copied with **New pack → From Existing Pack**.
 
 ## Mod textures
 
-Select a profile or **Browse mods** during pack creation. In **Mods**, select a namespace and filter by **Shared**, **Mod-specific** or **Unknown**. Shared textures use the same file and completion status everywhere. For example, changing a shared oak log can change both vanilla blocks and a cabinet. Changing a cabinet’s mod-specific handle only affects uses of that handle. **Mixed** identifies models with both types.
+Select a profile or **Browse mods** during pack creation. **Mods** shows original artwork by default. Your pack’s copy takes its place when available. Look for the source at the top left and **In Pack** or **Completed** at the bottom left. Choose **All textures**, **In pack only** or **Not in pack** beside the texture count.
+
+Right-click stock artwork to add it to your pack, create a blank canvas, choose a replacement PNG or copy it to another open pack. Only included textures have a **Remove** action. Removal reveals the original artwork again unless your filter hides it.
+
+In **Mods**, select a namespace and filter by **Shared**, **Mod-specific** or **Unknown**. Shared textures use the same file and completion status everywhere. For example, changing a shared oak log can change both vanilla blocks and a cabinet. Changing a cabinet’s mod-specific handle only affects uses of that handle. **Mixed** identifies models with both types.
 
 Expand a mod name in the preview to see the models Packsmith could identify. A reference with no available source is shown as **Unknown**. Packsmith writes overrides to the active resource pack and leaves the mod JARs alone.
 

@@ -1,8 +1,12 @@
 # Packsmith roadmap
 
-## 0.3.2 — In development
+## 0.3.2 — Completed and tested, unreleased
 
-### 1. Texture menus and immediate removal with Undo
+[Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.2-integration) · [Changelog](CHANGELOG.md)
+
+All three changes passed local checks. The WebView2 tests cover the menus, immediate removal with Undo, stock artwork, pack filters, badge placement at three thumbnail sizes and layout at four window widths. On a wide window the grid started about 183 CSS pixels below the top of the app content. On narrow windows the mod selectors may wrap onto another line.
+
+### 1. [Texture menus and immediate removal with Undo](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.2-texture-menus)
 
 Open a compact menu beside the cursor without blurring or dimming the background or opening a separate window. Clicking outside dismisses the menu without changing the pack.
 
@@ -11,7 +15,7 @@ Open a compact menu beside the cursor without blurring or dimming the background
 - **Replace with original** uses the same wording for vanilla and mod textures. When the original artwork is available, copy it into the active pack and keep the texture included.
 - **Remove** replaces **Exclude**. Remove the texture immediately without a confirmation prompt. Return the tile to the category’s selected placeholder style, or hide it if placeholders are off. Offer **Undo** even when the tile disappears so the user can restore the removed texture and its companion metadata.
 
-### 2. Compact four-row layout above the texture grid
+### 2. [Compact four-row layout above the texture grid](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.2-compact-layout)
 
 1. **Application and project tabs** — Put the Packsmith logo, open project tabs, **+**, **New Pack**, **Open Pack**, **Export ZIP** and **Pack Folder** on one row. Show the project name once and put project settings in the active tab’s dropdown.
 2. **Categories** — Keep the horizontal category tabs together, with **Mods** immediately after **Paintings**.
@@ -20,7 +24,7 @@ Open a compact menu beside the cursor without blurring or dimming the background
 
 Reduce vertical padding while preserving the dark styling, font sizes and thumbnail sizes. At the window size and display scaling shown in the reference screenshot, aim to start the grid about 230–260 pixels from the top of the window, up from roughly 475 pixels.
 
-### 3. Show original artwork and pack status in the Mods tab
+### 3. [Show original artwork and pack status in the Mods tab](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.2-mods-browser)
 
 - **Artwork** — Show stock mod textures and the shared vanilla textures their models reference, even in a blank pack. Show the active pack’s version wherever one exists. Use an empty placeholder only when neither image is available. Browsing adds no files to the pack and leaves mod JARs untouched.
 - **Tags** — Place the source label (**Shared**, **Mod-specific** or **Unknown**) at the top left, the favorite star at the top right and **In Pack** or **Completed** at the bottom left. Keep these separate at every thumbnail size. Omit the **Missing** tag on stock artwork.

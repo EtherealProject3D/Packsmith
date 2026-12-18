@@ -1,5 +1,19 @@
 # Packsmith changelog
 
+## 0.3.2 (unreleased)
+
+### Changed
+
+- Clicking **+** on an empty texture now opens a menu. Load the original, create a transparent canvas or choose a PNG. Right-clicking a tile opens a compact menu in place.
+- **Remove** takes effect immediately. **Undo** brings back the texture, its metadata and its previous completion status. **Replace with original** keeps the texture in the pack.
+- The header now holds project tabs and pack actions together. Open the active tab’s arrow for settings and the three-dot menu beside the grid size button for cleanup.
+- Mods displays stock artwork until your pack supplies a replacement. Filter by pack inclusion, mod or source. Only included textures offer **Remove**.
+
+### Fixed
+
+- Source labels, favorite stars and pack status now have separate positions on Mods tiles at all three thumbnail sizes.
+- After removing a mod override, **Use in…** copies the visible original with its matching metadata. The removed artwork stays available for Undo.
+
 ## 0.3.1 (unreleased)
 
 ### Changed

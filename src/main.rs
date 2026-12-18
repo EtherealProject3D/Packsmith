@@ -3,6 +3,7 @@ mod desktop;
 mod folders;
 mod location;
 mod migrate;
+mod mod_source;
 mod pack;
 mod references;
 mod replacement;
@@ -218,6 +219,15 @@ impl Studio {
                 );
             }
             "catalog" => return Ok(self.catalog()),
+            "openMod" => {
+                let Some(path) = FileDialog::new()
+                    .set_title("Select the mod project or source resources folder")
+                    .pick_folder()
+                else {
+                    return Ok(V::Null);
+                };
+                return self.open_mod(&path);
+            }
             "openPack" => return self.open_pack(idx("version"), v["confirmed"] == true),
             "transferTargets" => return self.transfer_targets(key),
             "transfer" => return self.transfer(key, &v),
@@ -289,6 +299,10 @@ impl Studio {
                     self.switch(&id)?;
                     return Ok(self.pack.as_ref().unwrap().overview());
                 }
+                ensure!(
+                    !(v["current"] == true && self.pack.as_ref().is_some_and(|p| p.p.mod_source)),
+                    "Open a resource pack to convert it."
+                );
                 self.progress.reset();
                 let mut project = Project::new(
                     self.versions
@@ -309,6 +323,32 @@ impl Studio {
             _ => {}
         }
         let pack = self.pack.as_mut().context("Start a project first.")?;
+        if pack.p.mod_source {
+            ensure!(
+                matches!(
+                    op,
+                    "refresh"
+                        | "model"
+                        | "folder"
+                        | "openEditor"
+                        | "favorite"
+                        | "done"
+                        | "markDone"
+                        | "undo"
+                        | "resize"
+                        | "replaceOriginal"
+                ),
+                "This action requires a resource pack."
+            );
+            if op == "openEditor" {
+                pack.check_source(key)?;
+            }
+            if let Some(keys) = v["keys"].as_array() {
+                for k in keys {
+                    pack.check_source(k.as_str().unwrap_or(""))?;
+                }
+            }
+        }
         if !matches!(op, "refresh" | "model") && pack.p.live.is_some() {
             location::check_location(&pack.dir, &pack.p)?;
         }

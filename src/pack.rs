@@ -12,13 +12,13 @@ use std::{
 use walkdir::WalkDir;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Version {
     pub jar: PathBuf,
     pub id: String,
     pub(crate) major: u64,
     pub(crate) minor: u64,
-    built: String,
+    pub(crate) built: String,
 }
 impl Version {
     pub fn apply_format(&self, pack: &mut serde_json::Map<String, V>) {
@@ -257,6 +257,8 @@ pub struct Status {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Project {
     #[serde(default)]
+    pub mod_source: bool,
+    #[serde(default)]
     pub vanilla_scale: u32,
     #[serde(default)]
     pub live: Option<PathBuf>,
@@ -276,6 +278,7 @@ pub struct Project {
 impl Project {
     pub fn new(version: Version, mods: Option<PathBuf>) -> Self {
         Self {
+            mod_source: false,
             vanilla_scale: 0,
             live: None,
             archive: None,
@@ -453,6 +456,9 @@ impl Asset {
 
 impl Pack {
     pub fn load(dir: PathBuf, mut p: Project, fresh: bool) -> Result<Self> {
+        if p.mod_source {
+            return Self::load_mod(dir, p);
+        }
         let mut assets = BTreeMap::new();
         let mut models = BTreeMap::new();
         let mut warnings = vec![];
@@ -575,7 +581,7 @@ impl Pack {
             "modified":a.stamp!=0 && a.stamp!=state.prepared,"fav":state.favorite,"included":state.included,"done":state.complete})
     }
     pub fn overview(&self) -> V {
-        json!({"id":self.dir,"items":self.assets.keys().map(|k|self.item(k)).collect::<Vec<_>>(),"name":self.p.name,
+        json!({"id":self.dir,"modSource":self.p.mod_source,"items":self.assets.keys().map(|k|self.item(k)).collect::<Vec<_>>(),"name":self.p.name,
           "references":self.references(),"converted":self.dir.join("conversion.json").is_file(),
           "description":self.p.description,"version":self.p.version,"resolution":self.p.resolution,
           "mods":self.p.mods,"folder":self.p.live.as_ref().unwrap_or(&self.dir),"live":self.p.live.is_some(),

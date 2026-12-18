@@ -14,7 +14,7 @@ impl Studio {
             "Choose a texture."
         );
         let mut out = vec![];
-        for p in self.parked.values() {
+        for p in self.parked.values().filter(|p| !p.p.mod_source) {
             let dest = if !p.assets.contains_key(key) {
                 crate::migrate::mapped(key, |k| {
                     p.assets
@@ -129,6 +129,9 @@ impl Pack {
     pub(crate) fn transfer_check(&self, key: &str) -> Result<V> {
         crate::location::check_location(&self.dir, &self.p)?;
         ensure!(texture(key), "Invalid texture path.");
+        if self.p.mod_source {
+            self.check_source(key)?;
+        }
         let file = self.work(key);
         let side = self.work(&format!("{key}.mcmeta"));
         let root = self.p.live.as_ref().unwrap_or(&self.dir);

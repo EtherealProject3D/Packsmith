@@ -1467,3 +1467,36 @@ fn preview_preparation_uses_selected_scale_original_and_metadata() -> Result<()>
     );
     Ok(())
 }
+
+#[test]
+fn mod_source_roundtrip() -> Result<()> {
+    let t = tempdir()?;
+    let source = t.path().join("chair");
+    let root = source.join("src/main/resources");
+    for k in [MOD, STONE] {
+        atomic(&root.join(k), &sample(16, 16)?)?
+    }
+    atomic(&root.join(SIDE), b"{}")?;
+    let mut studio = Studio::new(t.path().join("private"));
+    studio.versions.clear();
+    let result = studio.open_mod(&source)?;
+    assert_eq!(result["items"].as_array().unwrap().len(), 1);
+    assert!(result["modSource"] == true && !root.join("pack.mcmeta").exists());
+    assert!(studio.call(json!({"op":"remove","keys":[MOD]})).is_err());
+    let id = result["id"].as_str().unwrap();
+    assert!(studio.inspect_png(id, STONE, sample(8, 8)?).is_err());
+    let edited = sample(8, 8)?;
+    studio.inspect_png(id, MOD, edited.clone())?;
+    studio.call(json!({"op":"writePng","key":MOD,"mode":"keep","overwrite":true}))?;
+    assert_eq!(fs::read(root.join(MOD))?, edited);
+    drop(studio);
+    let mut studio = Studio::new(t.path().join("private"));
+    assert_eq!(studio.open_mod(&root)?["id"], id);
+    studio.call(json!({"op":"replaceOriginal","keys":[MOD]}))?;
+    assert_eq!(fs::read(root.join(MOD))?, sample(16, 16)?);
+    assert_eq!(fs::read(root.join(SIDE))?, b"{}");
+    studio.call(json!({"op":"undo","keys":[MOD]}))?;
+    assert_eq!(fs::read(root.join(MOD))?, edited);
+    assert_eq!(fs::read(root.join(STONE))?, sample(16, 16)?);
+    Ok(())
+}

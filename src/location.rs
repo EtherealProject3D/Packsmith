@@ -38,6 +38,8 @@ fn file_id(path: &Path) -> Option<String> {
 
 #[derive(Serialize, Deserialize)]
 struct Location {
+    #[serde(default)]
+    mod_source: bool,
     path: PathBuf,
     id: Option<String>,
     signature: String,
@@ -73,7 +75,12 @@ impl Project {
                 name: self.name.clone(),
                 archive: self.archive.is_some(),
                 id: file_id(path),
-                signature: signature(path)?,
+                mod_source: self.mod_source,
+                signature: if self.mod_source {
+                    String::new()
+                } else {
+                    signature(path)?
+                },
             };
             let bytes = serde_json::to_vec(&loc)?;
             let out = dir.join("location.json");
@@ -114,13 +121,13 @@ impl Studio {
         }).collect()
     }
 
-    pub fn recognize(&self, path: &Path) -> Result<Option<PathBuf>> {
+    pub fn recognize(&self, path: &Path, mod_source: bool) -> Result<Option<PathBuf>> {
         let id = file_id(path);
         let actual = path.canonicalize()?;
         let mut candidates = vec![];
         for dir in self.known_dirs() {
             let Some(l) = record(&dir) else { continue };
-            if l.archive != path.is_file() {
+            if l.mod_source != mod_source || l.archive != path.is_file() {
                 continue;
             }
             if id.is_some() && id == l.id
@@ -134,7 +141,7 @@ impl Studio {
                 candidates.push((dir, l.signature))
             }
         }
-        if candidates.is_empty() {
+        if mod_source || candidates.is_empty() {
             return Ok(None);
         }
         let sig = signature(path)?;

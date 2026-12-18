@@ -43,7 +43,7 @@ impl Studio {
             return Ok(self.pack.as_ref().unwrap().overview());
         }
         let canonical = path.canonicalize()?;
-        if let Some(dir) = self.recognize(&path)? {
+        if let Some(dir) = self.recognize(&path, false)? {
             self.reopen_at(dir, &path)?;
             return Ok(self.pack.as_ref().unwrap().overview());
         }
@@ -299,6 +299,10 @@ impl Pack {
         let source = self.dir.join("Source").join(key);
         let last = self.dir.join("Last").join(key);
         if a.imported && !source.exists() {
+            if self.p.mod_source {
+                let meta = read_sidecar(&self.work(&format!("{key}.mcmeta")))?;
+                set_sidecar(&source.with_extension("png.mcmeta"), meta.as_deref())?;
+            }
             atomic(&source, &fs::read(&png)?)?;
         }
         if !last.exists() {

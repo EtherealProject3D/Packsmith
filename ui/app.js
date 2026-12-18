@@ -41,7 +41,7 @@ function classify(t){
  t.mod=t.ns!=='minecraft'||t.modded;
  t.sourceType=!t.library?'Unknown':t.mod?'Mod-specific':'Shared';
  if(t.mod&&!t.users.includes(t.ns))t.users.push(t.ns);
- [t.section,t.group]=categoryFor(t.path,t.mod);
+ [t.section,t.group]=categoryFor(t.path,t.mod&&!pack.modSource);
  t.search+=' '+t.section.toLowerCase()+' '+t.group.toLowerCase();
  return t;
 }
@@ -169,6 +169,8 @@ function load(p){
  $('saveArchive').hidden=!p.archive;
  $('export').classList.toggle('primary',!p.live);
  $('openLive').title=p.folder;
+ $('openLive').innerHTML=icon('folder')+(p.modSource?'Source folder':'Pack folder');
+ $('export').hidden=$('moreTools').hidden=!!p.modSource;
  if(view){
   ({tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor}=view);
   $('sourceFilter').value=view.source||'';
@@ -182,7 +184,7 @@ function load(p){
    $('method').onchange();
   }
  }else{
-  mode='2D';tile=3;rotX=-23;rotY=-35;restoreCategory(localStorage.getItem(browseKey()));
+  mode='2D';tile=3;rotX=-23;rotY=-35;restoreCategory(localStorage.getItem(browseKey())||(p.modSource?'All':'Blocks'));
   document.querySelector('aside').scrollTop=0;
  }
  if(!view&&p.warnings.length)dialog('Library notes','<p class="error">'+esc(p.warnings.join('\n'))+'</p>');
@@ -194,7 +196,8 @@ function updateFooter(){
  const n=pack.items.filter(t=>t.included).length,c=pack.items.filter(t=>t.included&&t.done).length;
  $('footerMsg').textContent=num(pack.items.length)+' textures  ·  '+(pack.mods?pack.mods.split('\\').at(-2):'Vanilla')+'  ·  Java '+pack.version.id;
  $('progress').innerHTML=icon('layers')+num(n)+' in pack &nbsp; · &nbsp; '+num(c)+' completed';
- $('saved').textContent=pack.archive?'ZIP working copy':pack.live?'Live folder':'Local project';
+ if(pack.modSource)$('footerMsg').textContent=num(pack.items.length)+' textures · Mod source';
+ $('saved').textContent=pack.modSource?'Mod Source':pack.archive?'ZIP working copy':pack.live?'Live folder':'Local project';
  $('saved').title=pack.archive||pack.folder;
 }
 function preferenceKey(){return 'packsmith.slots.'+pack.id+'|'+tab}
@@ -204,7 +207,7 @@ function setSlots(value){
 }
 function selectedTab(reset=true){
  const mods=tab==='Mods';
- $('placeholders').hidden=mods;$('inclusion').hidden=!mods;
+ $('placeholders').hidden=mods||pack.modSource;$('inclusion').hidden=!mods;
  if(mods){
   $('inclusion').value=localStorage.getItem(browseKey()+'|modInclusion')||'';
   if(['included','unused'].includes($('filter').value)){
@@ -472,11 +475,11 @@ function textureMenu(card,t,point,fromPlus=false){
   ['editTexture','Open in editor','edit',()=>rpc('openEditor',{key:t.k}),!t.rev],
   ['showTexture','Show in folder','folder',()=>rpc('folder',{key:t.k}),!t.rev],
   null,pick,
-  ['originalTexture','Replace with original','update',p=>popup(card,[
+  ['originalTexture',pack.modSource?'Restore Original':'Replace with original','update',p=>popup(card,[
     ['confirmOriginal','Confirm replacement','check',act('replaceOriginal')],
     ['cancelOriginal','Cancel','x',()=>{}]
   ],p),!t.library],
-  copy,null,['removeTexture','Remove','minus',act('remove')]
+  copy,...(pack.modSource?[]:[null,['removeTexture','Remove','minus',act('remove')]])
  ],point);
 }
 $('grid').onclick=e=>{
@@ -540,8 +543,8 @@ function preview(){
  const originalLabel=multi?'Original textures':t.canMod?'Mod texture':t.canVanilla?'Vanilla texture':'Original texture';
  target=pack.resolution;method='pixel';
  $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
- (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
- (!multi?modelDetails(t):'')+
+ (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':'')+'</div>'+
+ (!multi?'<div class="destinationPath"><strong>'+(pack.modSource?'Mod Source':'Resource Pack')+' · '+esc(pack.name)+'</strong><div>'+esc((pack.archive||pack.folder)+'\\'+t.k.replaceAll('/','\\'))+'</div></div>'+modelDetails(t):'')+
  (!multi&&!t.included?'<div class="slotNote">'+(stock(t)?'Original artwork · not in pack':saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
  '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
  (needsSettings?'<label class="data">Preparation<select id="method"><option value="source">'+originalLabel+'</option><option value="blank">Blank canvas</option></select></label>'+
@@ -555,11 +558,11 @@ function preview(){
   '<div class="data editorChoice"><span>Default editor</span>'+btn('editorChoice','<span class="cut">'+esc(cat.editor.label)+'</span>'+icon('down'),'bare')+'</div>')+
  '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace with PNG…','','import'))+
  (t.included&&!multi?btn('done',t.done?'Reopen':'Mark done','','check'):btn('favorite',t.fav?'Unfavorite':'Favorite','','star'))+'</div>'+
- '<div class="row small">'+(t.rev&&!multi?btn('resize','Resize','bare')+btn('restore','Restore','bare')+btn('undo','Undo','bare'):'')+
- ([...selection].some(x=>x.included)?btn('remove','Remove','bare'):'')+
+ '<div class="row small">'+(t.rev&&!multi?btn('resize','Resize','bare')+(pack.modSource?btn('restoreSource','Restore Original','bare'):btn('restore','Restore','bare'))+btn('undo','Undo','bare'):'')+
+ (!pack.modSource&&[...selection].some(x=>x.included)?btn('remove','Remove','bare'):'')+
  '</div>'+
  (!multi&&t.beforeSource?btn('restoreSaved','Restore saved PNG','full','image'):'')+
- '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'Right-click the tile to bring back your saved PNG.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):'Choose the original artwork or a transparent blank canvas. Preparing a PNG adds it to this pack.')+'</p>';
+ '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'Right-click the tile to bring back your saved PNG.':pack.modSource?'Editing original source files changes the next mod build.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):'Choose the original artwork or a transparent blank canvas. Preparing a PNG adds it to this pack.')+'</p>';
  dimensions=null;
  if($('method')){
   const configure=()=>{
@@ -761,6 +764,7 @@ $('info').onclick=async e=>{
  if(op==='editorChoice')return editorChoice();
  if(op==='useIn')return useIn(active);
  if(op==='replace')return pickPng(active);
+ if(op==='restoreSource')return confirmAction('Restore Original?', 'Restore the backed-up original artwork and metadata for '+active.name+' in the mod source?',()=>change('replaceOriginal',[active]));
  if(op==='restoreSaved')return confirmAction('Restore saved PNG?','Replace the working PNG and its metadata with the saved copy. This discards changes made to this working PNG.',()=>change(op,[active]));
  if(op==='markDone')return change(op,[...selection].filter(t=>t.included&&!t.done));
  if(op==='remove')return change('remove',[...selection].filter(t=>t.included));
@@ -1093,6 +1097,7 @@ $('saveArchive').onclick=()=>confirmAction('Update the original ZIP?',
  });
 $('new').onclick=()=>wizard('new');
 $('openPack').onclick=openPack;
+$('openMod').onclick=()=>wait('Opening mod source…',async()=>{const project=await rpc('openMod');if(project)load(project)});
 async function defaultEditor(){
  cat=await rpc('catalog');editorChoice();
 }
@@ -1103,6 +1108,7 @@ function projectMenu(){
   ['show','Project folder','folder',()=>rpc('folder')],
   ['projectEditor','Default editor…','image',defaultEditor]
  ];
+ if(pack.modSource)return popup($('project'),entries.slice(1));
  if(pack.live)entries.push(['renamePack','Rename Pack…','edit',renamePack]);
  entries.push(null,['convertCurrent','Convert current pack…','layers',()=>wizard('current')]);
  if(pack.converted)entries.push(['showReport','Conversion report','check',async()=>conversionReport(await rpc('conversionReport'))]);

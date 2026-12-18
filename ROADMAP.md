@@ -1,5 +1,52 @@
 # Packsmith roadmap
 
+## 0.3.4 — In development
+
+### 1. Open a mod development folder and clearly identify where edits go
+
+**Open Mod** opens a mod’s development folder in its own project tab alongside resource packs. Direct editing is limited to source textures in the selected development folder. Compiled mod JARs and shared vanilla assets stay untouched.
+
+- **Mod source** — Edit the mod’s own texture PNGs in the preferred editor or replace them with the PNG picker or drag-and-drop. Save to the original source paths so the next mod rebuild includes the changes. Keep resolution and scaling choices, automatic backups, **Undo** and **Restore Original**.
+- **Resource pack** — The **Mods** category in a resource pack tab continues to create overrides in that pack. Editing an override leaves the mod’s source files untouched.
+- **Make the destination clear** — Show the destination name and file path before editing or replacing a texture.
+
+### 2. Color-code project tabs
+
+Use **mint green** for **Resource Pack** tabs and **amber** for **Mod Source** tabs. Keep the type label and color visible on inactive tabs. Highlight the active tab more prominently.
+
+### 3. Choose the editing destination from a mod source project
+
+- **Open in Editor** — Ask every time whether to edit the **Original Mod Asset** or a **Resource Pack PNG**. For a pack edit, let the user choose the destination from the open resource packs. Open its existing override or create a copy of the source texture in that pack if needed. Canceling leaves both destinations unchanged.
+- **Right-click** — Offer **Replace Original Asset…** and a submenu of open resource packs for **Add to Resource Pack…** or **Replace Pack PNG…**.
+- **Drag-and-drop** — Ask which destination to use before writing a dropped PNG. Allow cancellation.
+- **Resource pack tabs** — Keep the current workflow. Editing a mod texture targets the active resource pack directly, without prompting to edit the mod source.
+
+Verify with a mod and two resource packs open. Only the chosen destination should change. Rebuilding the mod should include the source edit and leave both pack overrides independent.
+
+### 4. Open multiple Packsmith windows
+
+Allow multiple instances of Packsmith to run side by side. Each window has its own project tabs, active category, filters and scroll position. Dragging a project tab out of a window moves it into a separate window with its browsing state intact. Prevent simultaneous editing of the same pack in two windows.
+
+### 5. Drag and drop textures between Packsmith windows
+
+Copy textures between packs without changing the source. Support dragging a single texture or a selection of textures. Preserve companion metadata and use the drop target to determine the destination.
+
+| Drop target | Result |
+| --- | --- |
+| Empty space in the texture browser | Copy each texture to its matching namespace, folder and filename in the destination window’s active pack. |
+| Resource pack tab | Copy each texture to its matching path in that pack, even when the tab is inactive. |
+| Specific texture tile | Use the destination tile’s path and filename for the dragged artwork. For example, dropping Oak Planks onto Birch Planks changes the birch texture. |
+
+Ask before overwriting existing textures. When resolutions differ, offer to keep the original resolution or resize to match the destination pack. Honor the destination prompt from item 3 for drops into a mod source project.
+
+### 6. Add a Weapons & Tools tab
+
+Place **Weapons & Tools** between **Items** and **Mobs** in the main category bar. Move these textures out of **Items** while preserving their Minecraft file paths.
+
+- **All** — Show every weapon and tool.
+- **Weapons** — Swords, bows, crossbows, arrows, tridents, maces and spears.
+- **Tools** — Pickaxes, axes, shovels, hoes, shears, fishing rods, flint and steel, and brushes. Classify axes only as tools.
+
 ## 0.3.3 — [Development release](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.3)
 
 [Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.3-integration) · [Changelog](CHANGELOG.md)
@@ -163,10 +210,19 @@ Drag a PNG onto a vanilla or modded texture tile in the active pack. Highlight t
 
 - The next full release milestone is **0.4.0**. The feature list remains open.
 
+### Future release — Minecraft Version Manager and legacy Java support
+
+No target version has been assigned. Aim to support Minecraft Java as far back as technically possible, including Classic, Indev, Alpha and Beta.
+
+- **Minecraft Version Manager** — Scan installed versions or add a local client JAR manually. Detect the version and texture layout where possible, remember added versions and make them available in **New Pack** and **Open Pack**. Show which features each version supports.
+- **Automatic categorization** — Recognize historical filenames, folder layouts and version-specific texture sheet positions. Keep unidentified textures accessible under **Unclassified**.
+- **Legacy texture sheets** — Show individual tiles from sheets such as `terrain.png` and `gui/items.png` in the usual categories. Let users edit a tile in their preferred editor and write it back to the correct position in the pack’s sheet. Preserve all other tiles and leave the client JAR untouched.
+- **Version-compatible output** — Use the selected version’s filenames, folder structure, metadata and texture sheets. Where a playable pack is technically infeasible, support browsing and individual asset editing wherever possible and explain the limitation.
+
 ## Released
 
 See the [changelog](CHANGELOG.md) for published versions and the changes from local builds 0.3.1 and 0.3.2.
 
 ## Deferred for later discussion
 
-Packsmith must support multiple Minecraft Java versions. Decide later how far back support should extend, whether users can add version support, and which conversion improvements to prioritize.
+Decide how to integrate the Version Manager with **Convert Older Pack** and which conversion improvements to prioritize.

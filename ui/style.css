@@ -305,3 +305,7 @@ dialog button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 dialog .updatePreference{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line);padding-top:16px;margin-bottom:4px;cursor:pointer}
 .updatePreference input{width:16px;height:16px;accent-color:var(--accent);margin:0}
 .updatePreference+.sub{margin:0 0 12px 25px;color:var(--muted);font-size:12px}
+.destinationPath{font-size:12px;overflow-wrap:anywhere;color:var(--muted);user-select:text;margin:4px 0 13px}
+.destinationPath strong{display:block;color:var(--accent);margin-bottom:4px}
+#info .path:empty{display:none}
+@media(max-width:1080px){header .logo{font-size:0;gap:0}header .divider{display:none}}

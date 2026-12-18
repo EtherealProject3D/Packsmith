@@ -105,9 +105,9 @@ function rememberView(){
 }
 function renderProjects(){
  $('projects').innerHTML=[...workspaces].map(([id,p],i)=>
-  '<div class="projectTab '+(pack?.id===id?'active':'')+'" data-idx="'+i+'">'+
+  '<div class="projectTab '+(p.modSource?'modProject ':'packProject ')+(pack?.id===id?'active':'')+'" data-idx="'+i+'">'+
   '<button role="tab" aria-selected="'+(pack?.id===id)+'" class="tabName" title="'+esc(p.folder)+'">'+
-  icon('folder')+'<span class="cut">'+esc(p.name)+'</span><span class="tabRes">'+p.res+'×</span></button>'+
+  '<span class="projectType">'+(p.modSource?'Mod Source':'Resource Pack')+'</span><span class="cut">'+esc(p.name)+'</span>'+(p.modSource?'':'<span class="tabRes">'+p.res+'×</span>')+'</button>'+
   (pack?.id===id?'<button id="project" title="Pack settings and actions" aria-label="Pack settings and actions" aria-haspopup="menu">'+icon('down')+'</button>':'')+
   '<button class="closeTab" aria-label="Close '+esc(p.name)+'" title="Close tab">'+icon('x')+'</button></div>'
  ).join('');
@@ -155,7 +155,8 @@ function load(p){
  dismissMenu();$('toast').hidden=true;
  rememberView();
  const view=workspaces.get(p.id)?.view;
- workspaces.set(p.id,{name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
+ document.body.classList.toggle('editingMod',!!p.modSource);
+ workspaces.set(p.id,{modSource:!!p.modSource,name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
  document.body.classList.remove('noProject');$('welcome').hidden=true;
  document.body.classList.remove('expanded');modelCache.clear();pack=p;epoch++;lib=new Map(pack.items.map(t=>[t.k,classify(t)]));
  for(const k of Object.keys(p.references||{})){

@@ -146,6 +146,12 @@ aside>.row:first-child button{margin-right:-7px}
 #info .row.small button{font-size:12px;min-height:30px}
 footer{padding:0 24px;gap:9px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 footer button{font-size:12px;min-height:28px}
+#footerMsg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#checkUpdates,#progress,#saved{flex:none}
+#checkUpdates{color:var(--accent);gap:6px}
+#checkUpdates svg{width:15px;height:15px}
+.releaseNotes{font:13px/1.55 'Segoe UI',sans-serif;max-height:30vh;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);padding:12px;border-radius:8px;user-select:text}
+.checking{display:flex;align-items:center;gap:12px;margin-top:18px;color:var(--muted)}
 .dot{background:var(--accent);width:7px;height:7px;border-radius:50%}
 #saved{padding-left:15px;border-left:1px solid #41474e}
 #toast{position:fixed;bottom:52px;left:50%;transform:translateX(-50%);padding:13px 18px;border:1px solid #435551;background:#22362f;color:#c1fae2;border-radius:9px;box-shadow:0 8px 24px #0006;max-width:70vw;z-index:10}

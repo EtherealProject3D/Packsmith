@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ update:'M20 10A8 8 0 0 0 6 6L3 9M3 4V9H8M4 14A8 8 0 0 0 18 18L21 15M21 20V15H16',
  cube:'M12 2 22 7.5V17L12 22 2 17V7.5ZM2 7.5 12 13 22 7.5M12 13V22',
  grid:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
  image:'M3 3H21V21H3ZM3 16L9 10 14 15 17 12 21 16M16 7h.5v.5H16Z',
@@ -540,6 +541,42 @@ function dialog(title,content){
  $('close').onclick=()=>modal.close();
  if(!modal.open)modal.showModal();
 }
+async function checkUpdates(){
+ if(busy)return;
+ const pending=(message)=>{
+  dialog('Packsmith updates','<div class="checking" role="status"><div class="spinner"></div>'+message+'</div>');
+  $('close').disabled=true;
+  modal.oncancel=e=>e.preventDefault();
+ };
+ const failed=e=>{
+  modal.oncancel=null;
+  dialog('Update unavailable','<p>'+esc(e.message)+'</p><div class="row actions">'+btn('dismissUpdate','Close')+btn('retryUpdate','Check again','primary','update')+'</div>');
+  $('dismissUpdate').onclick=()=>modal.close();
+  $('retryUpdate').onclick=checkUpdates;
+ };
+ pending('Checking GitHub for releases…');
+ try{
+  const r=await rpc('checkUpdates');
+  modal.oncancel=null;
+  const versions='<div class="data">Installed<strong>v'+esc(r.current)+'</strong></div>'+
+   '<div class="data">Latest on GitHub<strong>v'+esc(r.latest)+'</strong></div>';
+  if(!r.available){
+   dialog('Packsmith is up to date','<p>No newer release is available for this installation.</p>'+versions+
+    '<div class="row actions">'+btn('dismissUpdate','Done','primary','check')+'</div>');
+  }else{
+   dialog('Packsmith update available','<p>From EtherealProject3D/Packsmith on GitHub · '+(r.size/1048576).toFixed(1)+' MB</p>'+versions+
+    (r.notes?'<h3>Release notes</h3><div class="releaseNotes">'+esc(r.notes)+'</div>':'')+
+    '<p>Packsmith will verify the download, keep a backup of this version and restart. Only the most recent project will reopen. Your pack files and settings stay in place.</p>'+
+    '<div class="row actions">'+btn('dismissUpdate','Later')+btn('installUpdate','Update and restart','primary','import')+'</div>');
+   $('installUpdate').onclick=async()=>{
+    pending('Downloading and verifying Packsmith v'+esc(r.latest)+'…');
+    try{await rpc('installUpdate',{version:r.latest})}catch(e){failed(e)}
+   };
+  }
+  $('dismissUpdate').onclick=()=>modal.close();
+ }catch(e){failed(e)}
+}
+$('checkUpdates').onclick=checkUpdates;
 function editorChoice(){
  const editor=cat.editor;
  dialog('Default editor',

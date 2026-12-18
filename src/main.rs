@@ -6,6 +6,7 @@ mod pack;
 #[cfg(test)]
 mod tests;
 mod transfer;
+mod updates;
 mod upscale;
 use anyhow::{Context, Result, bail, ensure};
 use desktop::{Editor, reveal, working_png};
@@ -54,6 +55,8 @@ fn unique(root: &Path, name: &str) -> PathBuf {
     d
 }
 struct Studio {
+    update: Option<updates::Offer>,
+    staged: Option<tempfile::TempPath>,
     parked: HashMap<PathBuf, Pack>,
     progress: Arc<upscale::Progress>,
     editor: Editor,
@@ -74,6 +77,8 @@ impl Studio {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         Self {
+            update: None,
+            staged: None,
             parked: HashMap::new(),
             progress: Arc::default(),
             editor: Editor::load(
@@ -172,6 +177,20 @@ impl Studio {
         let res = v["res"].as_u64().unwrap_or(16) as u32;
         let idx = |k: &str| v[k].as_u64().unwrap_or(u64::MAX) as usize;
         match op {
+            "checkUpdates" => {
+                self.update = None;
+                let (info, offer) = updates::check()?;
+                self.update = offer;
+                return Ok(info);
+            }
+            "installUpdate" => {
+                let offer = self
+                    .update
+                    .take()
+                    .context("Check for updates before installing.")?;
+                self.staged = Some(offer.download(field("version"))?);
+                return Ok(V::Null);
+            }
             "init" => {
                 let mut error = None;
                 if let Some(d) = self.recent.first().cloned()
@@ -433,8 +452,9 @@ impl Studio {
         }
     }
 }
-#[derive(Default)]
+struct Install(tempfile::TempPath, wry::RequestAsyncResponder);
 struct App {
+    proxy: winit::event_loop::EventLoopProxy<Install>,
     window: Option<Window>,
     view: Option<WebView>,
 }
@@ -466,6 +486,7 @@ impl App {
         let (tx, rx) = mpsc::channel::<(Request<Vec<u8>>, wry::RequestAsyncResponder)>();
         let progress = Arc::<upscale::Progress>::default();
         let worker_progress = progress.clone();
+        let proxy = self.proxy.clone();
         std::thread::spawn(move || {
             let mut studio = Studio::new(root);
             studio.progress = worker_progress;
@@ -474,6 +495,10 @@ impl App {
                     Ok((m, b)) => (200, m, b),
                     Err(e) => (400, "text/plain", format!("{e:#}").into_bytes()),
                 };
+                if let Some(file) = studio.staged.take() {
+                    let _ = proxy.send_event(Install(file, reply));
+                    continue;
+                }
                 reply.respond(Response::builder().status(status).header("Content-Type",mime).header("Cache-Control","no-store")
                     .header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
                     .body(data).unwrap());
@@ -514,7 +539,22 @@ impl App {
         Ok(())
     }
 }
-impl ApplicationHandler for App {
+impl ApplicationHandler<Install> for App {
+    fn user_event(&mut self, event: &ActiveEventLoop, Install(file, reply): Install) {
+        // Serialize replacement with window closing, after all downloads finish.
+        match updates::restart(file) {
+            Ok(()) => {
+                reply.respond(Response::builder().body(b"true".to_vec()).unwrap());
+                event.exit();
+            }
+            Err(e) => reply.respond(
+                Response::builder()
+                    .status(400)
+                    .body(format!("{e:#}").into_bytes())
+                    .unwrap(),
+            ),
+        }
+    }
     fn resumed(&mut self, event: &ActiveEventLoop) {
         if self.window.is_none()
             && let Err(e) = self.run(event)
@@ -539,7 +579,17 @@ impl ApplicationHandler for App {
     }
 }
 fn main() {
-    if let Err(e) = EventLoop::new().and_then(|ev| ev.run_app(&mut App::default())) {
+    if let Err(e) = EventLoop::<Install>::with_user_event()
+        .build()
+        .and_then(|ev| {
+            let mut app = App {
+                proxy: ev.create_proxy(),
+                window: None,
+                view: None,
+            };
+            ev.run_app(&mut app)
+        })
+    {
         error(&e.to_string())
     }
 }

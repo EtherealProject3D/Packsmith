@@ -2,6 +2,12 @@
 
 A standalone resource pack studio for Minecraft Java Edition on Windows x64. Run **Packsmith.exe** in a writable folder. It uses the Microsoft Edge WebView2 runtime, which is already available on this PC. There is no server to start or PhotoCraft plug-in to install.
 
+## Update Packsmith
+
+Choose **Check for updates** in the bottom-right corner to compare your installed version with published releases from [EtherealProject3D/Packsmith](https://github.com/EtherealProject3D/Packsmith/releases). Alpha builds include prereleases. Packsmith checks only when you ask. Private releases require repository access and an existing sign-in through Git for Windows installed in its default location.
+
+Review the release notes, then choose **Update and restart** or **Later**. Packsmith verifies the size and SHA-256 of the Windows download against GitHub's release metadata. It keeps the previous executable as a `.bak` file beside the app and restores it if Windows cannot start the replacement. Keep Packsmith in a writable folder. The restart reopens the most recent project. You can reopen other tabs from Projects.
+
 ## Make your first pack
 
 1. Select **New pack**. Choose **Blank canvas** for an empty pack and pick a base resolution. The library shows references and each new PNG starts transparent unless you change Preparation. Choose **Vanilla textures** to start with every vanilla texture and its companion metadata. Leave **Base resolution** at 16× for original sizes or choose 32×, 64×, 128×, 256× or 512× to upscale the whole set. Name your folder and choose a Java version and game profile. Use **Browse JAR** to locate a client JAR from another launcher. Check the destination shown before clicking **Create pack**. **Change** selects a different parent folder. Existing folders are never overwritten during creation.

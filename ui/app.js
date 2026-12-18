@@ -29,7 +29,7 @@ const num=n=>n.toLocaleString('en-US');
 const modal=$('modal');
 let pack,cat,tab='Blocks',group='All',mod='',active,items=[],lib=new Map(),selection=new Set(),epoch=0,busy=false;
 let mode='2D',tile=3,zoom=1,compare=false,rotX=-23,rotY=-35,cardSize=146,timer,previewId=0,anchor=0;
-const tabs={'All':'grid','Blocks':'cube','Items':'items','Mobs':'mobs','Armor':'armor','UI & HUD':'ui','Environment':'sun','Effects':'effect','Paintings':'image','More':'more','Mods':'mods','My pack':'layers'};
+const tabs={'All':'grid','Blocks':'cube','Items':'items','Mobs':'mobs','Armor':'armor','UI & HUD':'ui','Environment':'sun','Effects':'effect','Paintings':'image','More':'more','Mods':'mods'};
 const featured=('block/diamond_ore block/oak_planks block/moss_block block/bricks block/amethyst_block block/bookshelf block/crafting_table_top block/stone_bricks block/melon_side block/gold_block block/cherry_leaves block/oxidized_copper block/glowstone block/grass_block_side block/lapis_block block/cobblestone block/carved_pumpkin block/dirt block/diamond_block block/birch_log block/bamboo_planks block/redstone_ore block/emerald_block block/sand block/bee_nest_front block/obsidian block/azalea_leaves block/iron_ore block/sea_lantern block/hay_block_side entity/zombie/zombie entity/skeleton/skeleton entity/player/wide/alex item/apple item/diamond item/golden_carrot item/ender_pearl item/book item/emerald item/bucket item/honey_bottle gui/sprites/hud/heart/full gui/sprites/hud/food_full gui/sprites/hud/armor_full gui/sprites/hud/crosshair gui/sprites/hud/hotbar gui/sprites/widget/button gui/container/inventory gui/container/crafting_table gui/sprites/hud/experience_bar_progress gui/sprites/hud/air gui/sprites/widget/checkbox_selected').split(' ');
 function classify(t){
  const bits=t.k.split('/');t.ns=bits[1];t.path=bits.slice(3).join('/');t.type=bits[3];
@@ -140,8 +140,8 @@ function load(p){
   document.querySelector('aside').scrollTop=view.side;
   if($('method')&&view.prep){$('method').value=method=view.prep;$('res').value=view.res;target=+view.res}
  }else{
-  $('placeholders').checked=p.items.some(t=>t.pruned);
-  tab=$('placeholders').checked||p.items.some(t=>t.imported)?'My pack':'Blocks';mode='2D';tile=3;rotX=-23;rotY=-35;cardSize=146;clearFilters();
+  $('placeholders').checked=true;
+  tab='Blocks';mode='2D';tile=3;rotX=-23;rotY=-35;cardSize=146;clearFilters();
   document.querySelector('aside').scrollTop=0;
  }
  if(!view&&p.warnings.length)dialog('Library notes','<p class="error">'+esc(p.warnings.join('\n'))+'</p>');
@@ -160,7 +160,7 @@ function updateFooter(){
  $('saved').title=pack.archive||pack.folder;
 }
 function selectedTab(reset=true){
- $('packTools').hidden=tab!=='My pack';
+ $('packTools').hidden=false;
  $('tabs').innerHTML=Object.entries(tabs).map(([k,i])=>'<button class="'+(tab===k?'active':'')+'" data-tab="'+k+'">'+icon(i)+k+'</button>').join('');
  $('category').textContent=tab==='All'?'All textures':tab;
  $('tabs').querySelector('.active').scrollIntoView({inline:'nearest',block:'nearest'});
@@ -170,7 +170,7 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab
 for(const el of [$('tabs'),$('groups')])el.onwheel=e=>{if(el.scrollWidth>el.clientWidth){e.preventDefault();el.scrollLeft+=e.deltaY}};
 const options=(a,current)=>a.map(x=>'<option '+(x===current?'selected':'')+'>'+esc(x)+'</option>').join('');
 function showSlots(){
- return ['unused','pruned'].includes($('filter').value)||(tab==='My pack'&&$('placeholders').checked);
+ return ['unused','pruned'].includes($('filter').value)||($('placeholders').checked);
 }
 function matchesStatus(t,f){
  if(f==='unused')return !t.included;
@@ -189,21 +189,21 @@ function compareTextures(a,b,sort){
 function filter(reset){
  if(!pack)return;
  const slots=showSlots();
- let subset=pack.items.filter(t=>tab==='All'||(tab==='My pack'?t.included||slots:tab==='Mods'?t.mod:!t.mod&&t.section===tab));
+ let subset=pack.items.filter(t=>tab==='All'||(tab==='Mods'?t.mod:!t.mod&&t.section===tab));
  let extra='';
  if(tab==='Mods'){
   const names=[...new Set(subset.map(t=>t.ns))].sort();
   extra='<select id="mod"><option value="">All mods ('+names.length+')</option>'+options(names,mod)+'</select>';
   if(mod)subset=subset.filter(t=>t.ns===mod);
  }
- const sub=t=>['All','Mods','My pack'].includes(tab)?t.section:t.group;
+ const sub=t=>['All','Mods'].includes(tab)?t.section:t.group;
  const groups=['All',...new Set(subset.map(sub))];
  if(!groups.includes(group))group='All';
  $('groups').innerHTML=extra+(groups.length>2?groups.map(g=>'<button class="'+(g===group?'active':'')+'">'+esc(g)+'</button>').join(''):'');
  if($('mod'))$('mod').onchange=e=>{mod=e.target.value;group='All';filter(true)};
  let q=$('search').value.toLowerCase().replace(/[_/]/g,' ').trim().split(/ +/);
  const f=$('filter').value,sort=$('sort').selectedIndex;
- items=subset.filter(t=>(group==='All'||sub(t)===group)&&q.every(s=>t.search.includes(s))&&matchesStatus(t,f));
+ items=subset.filter(t=>(t.included||slots)&&(group==='All'||sub(t)===group)&&q.every(s=>t.search.includes(s))&&matchesStatus(t,f));
  items.sort((a,b)=>compareTextures(a,b,sort));
  $('count').textContent=num(items.length);
  if(reset||!items.includes(active)){selection.clear();active=items[0];anchor=0;if(active)selection.add(active);$('viewport').scrollTop=0;zoom=1;compare=false}
@@ -214,7 +214,7 @@ function filter(reset){
 $('groups').onclick=e=>{if(e.target.tagName==='BUTTON'){group=e.target.textContent;filter(true)}};
 $('search').oninput=$('sort').onchange=()=>filter(true);
 $('filter').onchange=()=>{
- if(tab==='My pack'&&['unused','pruned'].includes($('filter').value))$('placeholders').checked=true;
+ if(['unused','pruned'].includes($('filter').value))$('placeholders').checked=true;
  filter(true);
 };
 $('placeholders').onchange=()=>{
@@ -248,8 +248,8 @@ function draw(force=false){
   '<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>'+
   (state?'<span class="status '+(slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
  }
- grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='My pack'?'No textures in this view':tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Try another filter or prepare a PNG from the library.')+'</p><button id="browseAll">Browse all textures</button></div>';
- if($('browseAll'))$('browseAll').onclick=()=>{tab='All';clearFilters()};
+ grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Change the filter or show placeholders to add textures.')+'</p><button id="browseAll">Show all slots</button></div>';
+ if($('browseAll'))$('browseAll').onclick=()=>{$('placeholders').checked=true;clearFilters()};
 }
 $('viewport').onscroll=draw;new ResizeObserver(()=>draw()).observe($('viewport'));
 function choose(i,ctrl,shift){
@@ -854,7 +854,7 @@ $('project').onclick=async()=>{
   };
  }
 };
-$('progress').onclick=()=>{if(pack){tab='My pack';clearFilters()}};
+$('progress').onclick=()=>{if(pack){tab='All';clearFilters();$('filter').value='included';filter(true)}};
 $('prune').onclick=()=>{
  const included=pack.items.filter(t=>t.included);
  const pending=included.filter(t=>!t.done);

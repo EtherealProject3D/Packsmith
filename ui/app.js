@@ -49,10 +49,19 @@ async function rpc(op,body={}){
  const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,project:pack?.id,...body})});
  if(!r.ok)throw Error(await r.text());return r.json();
 }
-function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3400)}
+function toast(s,undo){
+ const box=$('toast');box.textContent=s;box.hidden=false;clearTimeout(timer);
+ if(undo){
+  const action=document.createElement('button');action.id='undoRemove';action.textContent='Undo';
+  action.onclick=()=>{if(!busy){box.hidden=true;undo()}};
+  box.append(action);
+ }
+ timer=setTimeout(()=>box.hidden=true,undo?12000:3400);
+}
 async function wait(label,fn){
- if(busy)return;busy=true;$('busy').hidden=false;$('busy').lastElementChild.textContent=label;
- try{return await fn()}catch(e){failure(e)}finally{busy=false;$('busy').hidden=true}
+ if(busy)return;busy=true;$('busy').lastElementChild.textContent=label;
+ const indicator=setTimeout(()=>$('busy').hidden=false,160);
+ try{return await fn()}catch(e){failure(e)}finally{clearTimeout(indicator);busy=false;$('busy').hidden=true}
 }
 function failure(e){
  if(modal.open){$('error').textContent=e.message;return}
@@ -104,6 +113,7 @@ function renderProjects(){
  $('projects').querySelector('.active')?.scrollIntoView({inline:'nearest',block:'nearest'});
 }
 function clearProject(){
+ dismissMenu();$('toast').hidden=true;
  pack=null;active=null;items=[];lib.clear();selection.clear();modelCache.clear();previewId++;
  clearInterval(frameTimer);epoch++;document.body.classList.remove('expanded');document.body.classList.add('noProject');
  $('packName').textContent='Projects';$('welcome').hidden=false;$('grid').replaceChildren();$('art').replaceChildren();$('info').replaceChildren();
@@ -139,6 +149,7 @@ function modelDetails(t){
 }
 function load(p){
  if(!p)return;
+ dismissMenu();$('toast').hidden=true;
  rememberView();
  const view=workspaces.get(p.id)?.view;
  workspaces.set(p.id,{name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
@@ -268,8 +279,8 @@ function sourceLabel(t){return t.canVanilla?'Load vanilla':'Load mod texture'}
 function sourceAction(t){return t.canVanilla?'loadVanilla':'loadMod'}
 function placeholder(t){
  if(!t.canVanilla&&!t.canMod)return '<div class="slot">'+icon('image')+'</div>';
- const label=sourceLabel(t)+' · '+t.name+' at '+pack.resolution+'×';
- return '<div class="slot"><button class="loadSlot" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon('plus')+'<span>'+sourceLabel(t)+'</span></button></div>';
+ const label='Texture options · '+t.name;
+ return '<div class="slot"><button class="loadSlot" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon('plus')+'<span>Options</span></button></div>';
 }
 function draw(force=false){
  const box=$('viewport'),grid=$('grid'),w=grid.clientWidth,gap=13;
@@ -387,22 +398,87 @@ function choose(i,ctrl,shift){
  $('info').parentElement.scrollTop=0;document.querySelectorAll('.card').forEach(c=>c.classList.toggle('sel',selection.has(items[+c.dataset.index])));
  preview();
 }
+// The same non-modal menu serves tiles and toolbar buttons. Keep it outside
+// the scrolling grid so edge tiles can open their menus in either direction.
+const menu=$('menu');
+let menuAnchor;
+function dismissMenu(restoreFocus=false){
+ menu.hidden=true;menu.replaceChildren();
+ if(restoreFocus&&menuAnchor?.isConnected)menuAnchor.focus({preventScroll:true});
+ menuAnchor=null;
+}
+function popup(anchor,entries,point){
+ if(busy||modal.open)return;
+ dismissMenu();
+ menuAnchor=anchor;
+ const rect=anchor.getBoundingClientRect();
+ const x=point?.x??rect.left,y=point?.y??rect.bottom+4;
+ for(const entry of entries){
+  if(!entry){menu.append(document.createElement('hr'));continue}
+  const [id,label,symbol,action,disabled=false]=entry;
+  const b=document.createElement('button');
+  b.type='button';b.id=id;b.setAttribute('role','menuitem');
+  b.innerHTML=icon(symbol)+esc(label);
+  b.disabled=disabled;
+  b.onclick=()=>{dismissMenu();action({x,y})};
+  menu.append(b);
+ }
+ menu.hidden=false;
+ menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+'px';
+ menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+'px';
+ menu.querySelector('button:enabled')?.focus({preventScroll:true});
+}
+document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target))dismissMenu()},true);
+$('viewport').addEventListener('wheel',()=>dismissMenu(),{passive:true});
+document.addEventListener('focusin',e=>{if(!menu.hidden&&!menu.contains(e.target))dismissMenu()});
+window.addEventListener('blur',()=>dismissMenu());
+window.addEventListener('resize',()=>dismissMenu());
+menu.oncontextmenu=e=>e.preventDefault();
+function textureMenu(card,t,point){
+ if(!t||t.missingSource)return;
+ const act=op=>()=>change(op,[t]);
+ const copy=['copyTexture','Use in…','layers',()=>useIn(t)];
+ const pick=['pickPng',t.included?'Replace with PNG…':'Choose PNG…','import',()=>pickPng(t)];
+ if(!t.included){
+  const options=[];
+  if(t.canVanilla||t.canMod)options.push(['addStock',t.canMod?'Load mod texture':'Load vanilla texture','plus',act(sourceAction(t))]);
+  if(t.library)options.push(['startBlank','Start with blank canvas','image',act('blankCanvas')]);
+  options.push(pick);
+  if(t.library||t.excluded||t.pruned||t.rev)options.push(null,copy);
+  return popup(card,options,point);
+ }
+ popup(card,[
+  ['editTexture','Open in editor','edit',()=>rpc('openEditor',{key:t.k}),!t.rev],
+  ['showTexture','Show in folder','folder',()=>rpc('folder',{key:t.k}),!t.rev],
+  null,pick,
+  ['originalTexture','Replace with original','update',p=>popup(card,[
+    ['confirmOriginal','Confirm replacement','check',act('replaceOriginal')],
+    ['cancelOriginal','Cancel','x',()=>{}]
+  ],p),!t.library],
+  copy,null,['removeTexture','Remove','minus',act('remove')]
+ ],point);
+}
 $('grid').onclick=e=>{
- const card=e.target.closest('.card');if(!card)return;const i=+card.dataset.index;
+ const card=e.target.closest('.card');if(!card||busy||modal.open)return;const i=+card.dataset.index;
  if(e.target.closest('.star'))return change('favorite',[items[i]]);
  choose(i,e.ctrlKey,e.shiftKey);
- if(!e.ctrlKey&&!e.shiftKey&&e.target.closest('.loadSlot'))return change(sourceAction(items[i]),[items[i]]);
+ if(!e.ctrlKey&&!e.shiftKey&&e.target.closest('.loadSlot'))textureMenu(card,items[i],e.detail?{x:e.clientX,y:e.clientY}:null);
 };
 $('grid').oncontextmenu=e=>{
  const card=e.target.closest('.card');if(!card||busy||modal.open)return;
  e.preventDefault();const i=+card.dataset.index;
  choose(i,false,false);
- const t=items[i];if(t.missingSource)return;
- dialog(t.name,'<div class="path">'+esc(t.k)+'</div>'+btn('pickPng','Replace with PNG…','full','import')+btn('copyTexture','Use in…','full','layers'));
- $('pickPng').onclick=()=>{modal.close();pickPng(t)};
- $('copyTexture').onclick=()=>{modal.close();useIn(t)};
+ textureMenu(card,items[i],{x:e.clientX,y:e.clientY});
 };
 document.onkeydown=e=>{
+ if(!menu.hidden){
+  if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();dismissMenu(true)}
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault();const choices=[...menu.querySelectorAll('button:enabled')];
+   choices[(choices.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length]?.focus();
+  }
+  return;
+ }
  if(modal.open||busy||!pack)return;
  if(e.ctrlKey&&e.key==='Tab'){
   e.preventDefault();const ids=[...workspaces.keys()];
@@ -456,7 +532,7 @@ function preview(){
  '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace with PNG…','','import'))+
  (t.included&&!multi?btn('done',t.done?'Reopen':'Mark done','','check'):btn('favorite',t.fav?'Unfavorite':'Favorite','','star'))+'</div>'+
  '<div class="row small">'+(t.rev&&!multi?btn('resize','Resize','bare')+btn('restore','Restore','bare')+btn('undo','Undo','bare'):'')+
- ([...selection].some(x=>x.included)?btn('remove','Exclude','bare'):'')+
+ ([...selection].some(x=>x.included)?btn('remove','Remove','bare'):'')+
  (t.rev&&!t.included&&!saved&&!multi?btn('prepare','Reinclude','bare'):'')+'</div>'+
  (!multi&&t.beforeSource?btn('restoreSaved','Restore saved PNG','full','image'):'')+
  '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'This PNG is stored outside the pack. Reinclude it to restore your edits.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):pack.blank?'The preview shows the source for reference. Blank canvas creates a transparent PNG at your chosen scale.':'Prepare a working copy for your editor. The source stays untouched.')+'</p>';
@@ -635,13 +711,20 @@ async function change(op,list=[...selection],openAfter=false){
   if(op==='prune'&&result.changes.length){
    setSlots('blank');clearFilters(4);
   }else{updateFooter();filter(false)}
+  if(op==='remove'&&result.changes.length){
+   const removed=result.changes.map(t=>lib.get(t.k)),current=pack;
+   const label=(removed.length===1?removed[0].name:num(removed.length)+' textures')+' removed';
+   return toast(label+(result.errors.length?' · '+result.errors.length+' skipped':''),()=>{
+    if(current===pack)change('undoRemove',removed.filter(t=>!t.included));
+   });
+  }
   if(result.errors.length)throw Error(num(result.changes.length)+' updated, '+num(result.errors.length)+' skipped.\n'+result.errors.slice(0,5).join('\n'));
   if(openAfter)return rpc('openEditor',{key:args.keys[0]});
   if(op==='loadVanilla'||op==='loadMod')return toast('Loaded '+list[0].name+' at '+pack.resolution+'×.'+(list[0].beforeSource?' Your saved PNG is still available.':''));
   if(op==='restoreSaved')return toast('Saved PNG restored.');
   if(cleanup)return toast(num(result.changes.length)+(op==='prune'?' moved to saved copies.':' restored to the pack.'));
   if(op==='markDone')return toast(num(result.changes.length)+' marked complete.');
-  toast(({prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',remove:pack.live?'PNG stored outside the pack. Reinclude to restore it.':'Excluded from export. Working copies kept.',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
+  toast(({prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:'Original texture added to pack',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
  });
 }
 $('info').onclick=async e=>{
@@ -651,11 +734,7 @@ $('info').onclick=async e=>{
  if(op==='replace')return pickPng(active);
  if(op==='restoreSaved')return confirmAction('Restore saved PNG?','Replace the working PNG and its metadata with the saved copy. This discards changes made to this working PNG.',()=>change(op,[active]));
  if(op==='markDone')return change(op,[...selection].filter(t=>t.included&&!t.done));
- if(op==='remove'){
-  const list=[...selection].filter(t=>t.included);
-  if(!pack.live)return change('remove',list);
-  confirmAction('Exclude '+list.length+' texture'+(list.length===1?'':'s')+'?', 'Packsmith will move the selected PNGs and their metadata out of this pack. You can reinclude them from the library.',()=>change('remove',list));return;
- }
+ if(op==='remove')return change('remove',[...selection].filter(t=>t.included));
  if(op==='prepareOpen')return change('prepare',[active],true);
  if(op==='openEditor')return rpc('openEditor',{key:active.k});
  if(op==='folder')return rpc('folder',{key:selection.size===1?active.k:''});
@@ -1035,7 +1114,7 @@ $('export').onclick=()=>{
  const v=pack.version;
  dialog('Export resource pack','<p>'+(pack.live?'This optional ZIP includes every file in the pack folder, including any extra files saved there. The folder stays editable.':'Packsmith will check the selected PNGs and metadata before writing your ZIP.')+'</p><h3>'+esc(pack.name)+'</h3><p>Java '+esc(v.id)+(pack.live?' · Folder metadata retained':' · Format '+v.major+(v.minor?'.'+v.minor:''))+'</p>'+
  '<div class="data">Included textures<strong>'+num(selected.length)+'</strong></div><div class="data">Modified PNGs<strong>'+num(modified)+'</strong></div>'+
- '<p>Prepared and imported textures are included unless you exclude them. Check that you have permission to share any assets you distribute.</p>'+
+ '<p>Prepared and imported textures are included unless you remove them. Check that you have permission to share any assets you distribute.</p>'+
  '<div class="row actions">'+btn('review','Review textures')+btn('saveZip','Save ZIP','primary','export')+'</div>');
  $('review').onclick=()=>{modal.close();$('progress').onclick()};
  $('saveZip').onclick=async()=>{

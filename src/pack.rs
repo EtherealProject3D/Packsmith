@@ -239,6 +239,8 @@ pub struct SavedTexture {
 #[serde(default)]
 pub struct Status {
     pub undo_pair: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed_completion: Option<bool>,
     pub loaded_scale: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub before_source: Option<SavedTexture>,
@@ -706,6 +708,49 @@ impl Pack {
         s.complete = false;
         Ok(())
     }
+    // Both actions start from the JAR's dimensions and metadata. An imported
+    // override or a removed PNG can have a different size and animation.
+    fn start_texture(&mut self, key: &str, blank: bool) -> Result<()> {
+        let a = &self.assets[key];
+        let check = self.transfer_check(key)?;
+        let included = self.p.states.get(key).is_some_and(|s| s.included);
+        ensure!(
+            included != blank && check["png"] == a.stamp,
+            "This texture changed. Refresh the pack before continuing."
+        );
+        if self.p.live.is_some() {
+            ensure!(
+                if blank {
+                    a.stamp == 0 && check["meta"] == 0
+                } else {
+                    a.stamp != 0
+                },
+                "Check the texture and its metadata before continuing."
+            );
+        }
+        ensure!(!a.bytes.is_empty(), "Original texture unavailable.");
+        let factor = self.p.resolution / 16;
+        ensure!(
+            matches!(factor, 1 | 2 | 4 | 8 | 16 | 32),
+            "Invalid resolution."
+        );
+        let data = if blank {
+            scale(&a.bytes, self.p.resolution, "blank", a.base_width(key))?
+        } else {
+            crate::upscale::expand(&a.bytes, factor, &Default::default())?
+        };
+        let meta = a
+            .jar_meta
+            .as_deref()
+            .map(|m| crate::upscale::metadata(m, factor))
+            .transpose()?;
+        self.receive(key, &data, meta.as_deref(), &check)?;
+        let s = self.p.states.get_mut(key).unwrap();
+        s.loaded_scale = factor;
+        s.upscaled = !blank && factor > 1;
+        s.prepared = self.assets[key].stamp;
+        Ok(())
+    }
     fn restore_saved(&mut self, key: &str) -> Result<()> {
         let s = self.p.states.get(key).context("No saved PNG.")?;
         let saved = s.before_source.clone().context("No saved PNG.")?;
@@ -753,7 +798,25 @@ impl Pack {
         let file = self.work(k);
         match op {
             "loadVanilla" | "loadMod" => return self.load_source(k, op == "loadMod"),
+            "blankCanvas" | "replaceOriginal" => return self.start_texture(k, op == "blankCanvas"),
             "restoreSaved" => return self.restore_saved(k),
+            "undoRemove" => {
+                let complete = self
+                    .p
+                    .states
+                    .get(k)
+                    .filter(|s| !s.included && !s.pruned)
+                    .and_then(|s| s.removed_completion)
+                    .context("This removal can no longer be undone.")?;
+                if self.p.live.is_some() {
+                    self.transfer_check(k)?;
+                    self.reinclude_live(k)?;
+                }
+                let s = self.p.states.get_mut(k).unwrap();
+                s.included = true;
+                s.complete = complete;
+                s.removed_completion = None;
+            }
             "undo" if self.p.states.get(k).is_some_and(|s| s.undo_pair) => {
                 return self.undo_transfer(k);
             }
@@ -767,7 +830,7 @@ impl Pack {
                     .states
                     .get(k)
                     .context("Texture is not in the pack.")?;
-                ensure!(state.included, "Texture is already excluded.");
+                ensure!(state.included, "Texture is already outside this pack.");
                 ensure!(op != "prune" || !state.complete, "Completed texture kept.");
                 let modified = a.stamp != state.prepared;
                 if self.p.live.is_some() {
@@ -783,6 +846,7 @@ impl Pack {
                     s.prepared = 0;
                     s.upscaled = false;
                 }
+                s.removed_completion = (op == "remove").then_some(s.complete);
                 s.pruned = op == "prune";
                 s.included = false;
                 s.complete = false;

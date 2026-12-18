@@ -257,3 +257,11 @@ body{grid-template-rows:64px 42px 50px minmax(0,1fr) 34px}
 .refList{padding:6px;line-height:1.7;overflow:auto;max-height:120px;overflow-wrap:anywhere;user-select:text}
 #grid .card.dropTarget{background:#193b30;border:2px solid var(--accent);box-shadow:inset 0 0 0 3px #78e5b633}
 .card.dropTarget::after{content:'Drop PNG';position:absolute;inset:0;display:grid;place-items:center;background:#101d17bb;color:var(--accent);font-weight:650;pointer-events:none}
+#menu{position:fixed;z-index:15;width:max-content;min-width:212px;max-height:calc(100vh - 12px);overflow:auto;background:#202429;border:1px solid #444b52;border-radius:10px;padding:5px;box-shadow:0 9px 24px #0007}
+#menu button{display:flex;width:100%;padding:0 12px;min-height:35px;justify-content:flex-start;gap:11px;font-weight:450;border:0;border-radius:5px;background:none}
+#menu button:hover,#menu button:focus-visible{background:#343b42}
+#menu svg{width:16px;height:16px;color:var(--muted)}
+#menu hr{border:0;border-top:1px solid #3a4047;margin:4px 6px}
+#menu #removeTexture,#removeTexture svg{color:#ffaba7}
+#undoRemove{margin-left:16px;border:1px solid #53826e;color:var(--accent);background:transparent;min-height:30px}
+#undoRemove:hover{background:var(--tint)}

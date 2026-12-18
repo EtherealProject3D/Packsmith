@@ -21,6 +21,25 @@
   return;
  }
  assert(pack.name==='First'&&tab==='Blocks'&&card().classList.contains('placeholder'),'Blank pack');
+ const contextMenu=()=>card().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-1,clientY:innerHeight-1}));
+ card().querySelector('.loadSlot').click();
+ assert(!modal.open&&!menu.hidden&&$('addStock')&&$('startBlank')&&$('pickPng')&&!items[0].included,'Plus menu without writes');
+ document.body.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true}));
+ assert(menu.hidden&&!items[0].included,'Outside click dismisses menu');
+ card().querySelector('.loadSlot').click();
+ $('startBlank').click();
+ await until(()=>!busy&&items[0].included,'Blank canvas created');
+ const firstBlock=items[0];
+ slots('hide');
+ contextMenu();
+ assert(!menu.hidden&&menu.getBoundingClientRect().right<=innerWidth&&menu.getBoundingClientRect().bottom<=innerHeight,'Clamp at corner '+JSON.stringify([menu.hidden,innerWidth,innerHeight,menu.getBoundingClientRect(),menu.style.cssText,getComputedStyle(menu).position]));
+ $('removeTexture').click();
+ await until(()=>!busy&&!items.length&&$('undoRemove')&&!modal.open,'Immediate removal with hidden tile');
+ $('undoRemove').click();
+ await until(()=>!busy&&firstBlock.included&&items.length===1,'Undo reappears');
+ contextMenu();$('originalTexture').click();$('confirmOriginal').click();
+ await until(()=>!busy&&firstBlock.scale===2,'Original at pack resolution');
+ slots('blank');
  $('viewport').scrollTop=720;
  category('Items');
  slots('hide');
@@ -43,9 +62,9 @@
  $('acceptPng').click();
  $('cancelPng').click();
  assert(!modal.open,'Cancel resize after confirming overwrite');
- card().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
- assert(modal.open&&$('pickPng'),'Right click replacement');
- modal.close();
+ contextMenu();
+ assert(!modal.open&&!menu.hidden&&$('pickPng')&&$('removeTexture'),'Right click replacement');
+ dismissMenu();
  $('viewport').scrollTop=410;
  category('Blocks');
  assert(scroll()===720,'Restore blocks on category switch');

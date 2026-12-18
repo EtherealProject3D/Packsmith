@@ -1311,3 +1311,49 @@ fn replacing_an_open_folder_requires_new_edit_consent() -> Result<()> {
     assert_eq!(app.call(json!({"op":"openPack"}))?["id"], pack["id"]);
     Ok(())
 }
+
+#[test]
+fn remove_undo_and_original_preserve_texture_pairs() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut studio = Studio::new(tmp.path().join("Private"));
+    studio.versions = vec![client(tmp.path())?];
+    studio.location = Some(tmp.path().join("live"));
+    studio.call(
+        json!({"op":"create","kind":"blank","version":0,"res":64,"name":"test","custom":true}),
+    )?;
+    let pack = studio.pack.as_mut().unwrap();
+    let file = pack.work(STONE);
+    let side = pack.work(&format!("{STONE}.mcmeta"));
+    let meta = br#"{"texture":{"blur":true}}"#;
+    pack.change(STONE, "blankCanvas", "", 16, None)?;
+    let blank = fs::read(&file)?;
+    let image = decode(&blank)?;
+    assert_eq!(image.dimensions(), (64, 64));
+    assert!(image.to_rgba8().pixels().all(|p| p[3] == 0));
+    assert!(pack.change(STONE, "blankCanvas", "", 16, None).is_err());
+    fs::write(&side, meta)?;
+    pack.change(STONE, "markDone", "", 16, None)?;
+    pack.change(STONE, "remove", "", 16, None)?;
+    assert!(!file.exists() && !side.exists());
+    assert!(pack.change(STONE, "replaceOriginal", "", 16, None).is_err());
+    fs::write(&side, b"external")?;
+    assert!(pack.change(STONE, "undoRemove", "", 16, None).is_err());
+    assert_eq!(fs::read(&side)?, b"external");
+    fs::remove_file(&side)?;
+    pack.change(STONE, "undoRemove", "", 16, None)?;
+    assert_eq!(fs::read(&file)?, blank);
+    assert_eq!(fs::read(&side)?, meta);
+    assert_eq!(pack.item(STONE)["done"], true);
+    pack.change(STONE, "replaceOriginal", "", 16, None)?;
+    assert!(!side.exists());
+    assert_eq!(pack.item(STONE)["included"], true);
+    assert_eq!(pack.item(STONE)["done"], false);
+    assert_eq!(
+        decode(&fs::read(&file)?)?.get_pixel(4, 4).0,
+        [1, 1, 100, 255]
+    );
+    pack.change(STONE, "undo", "", 16, None)?;
+    assert_eq!(fs::read(&file)?, blank);
+    assert_eq!(fs::read(&side)?, meta);
+    Ok(())
+}

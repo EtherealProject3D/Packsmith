@@ -389,7 +389,8 @@ impl Studio {
                 return Ok(json!({"count":count,"path":path}));
             }
             "prepare" | "favorite" | "done" | "markDone" | "remove" | "prune" | "recover"
-            | "undo" | "restore" | "resize" | "loadVanilla" | "loadMod" | "restoreSaved" => {
+            | "undo" | "restore" | "resize" | "loadVanilla" | "loadMod" | "restoreSaved"
+            | "undoRemove" | "blankCanvas" | "replaceOriginal" => {
                 let mut changed = vec![];
                 let mut errors = vec![];
                 for k in v["keys"]

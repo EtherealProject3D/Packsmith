@@ -85,6 +85,10 @@ fn webview_smoke() -> Result<()> {
                 let _ = tx.send(message.into_body());
             })
             .with_initialization_script(on_error)
+            .with_bounds(wry::Rect {
+                position: LogicalPosition::new(0, 0).into(),
+                size: LogicalSize::new(1200, 780).into(),
+            })
             .with_url("studio://localhost/")
             .build_as_child(&window)?;
         let start = Instant::now();

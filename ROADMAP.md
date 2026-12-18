@@ -1,5 +1,33 @@
 # Packsmith roadmap
 
+## 0.3.2 — In development
+
+### 1. Texture menus and immediate removal with Undo
+
+Open a compact menu beside the cursor without blurring or dimming the background or opening a separate window. Clicking outside dismisses the menu without changing the pack.
+
+- **Empty placeholder** — Clicking **+** or right-clicking the tile offers **Load vanilla texture**, **Start with blank canvas** and **Choose PNG…**. Loading the original or creating a transparent canvas uses the pack resolution. Choosing a PNG keeps the existing resolution options.
+- **Included texture** — Right-clicking offers **Open in editor**, **Show in folder**, **Replace with PNG…**, **Replace with original**, **Use in…** and **Remove**.
+- **Replace with original** uses the same wording for vanilla and mod textures. When the original artwork is available, copy it into the active pack and keep the texture included.
+- **Remove** replaces **Exclude**. Remove the texture immediately without a confirmation prompt. Return the tile to the category’s selected placeholder style, or hide it if placeholders are off. Offer **Undo** even when the tile disappears so the user can restore the removed texture and its companion metadata.
+
+### 2. Compact four-row layout above the texture grid
+
+1. **Application and project tabs** — Put the Packsmith logo, open project tabs, **+**, **New Pack**, **Open Pack**, **Export ZIP** and **Pack Folder** on one row. Show the project name once and put project settings in the active tab’s dropdown.
+2. **Categories** — Keep the horizontal category tabs together, with **Mods** immediately after **Paintings**.
+3. **Texture controls** — Combine the category name and count, placeholder selector, search, status filter, sort order and grid size on one row. Put **Keep completed only** and **Restore removed** in the three-dot menu.
+4. **Subcategories** — Keep the horizontal subcategory buttons directly above the texture grid.
+
+Reduce vertical padding while preserving the dark styling, font sizes and thumbnail sizes. At the window size and display scaling shown in the reference screenshot, aim to start the grid about 230–260 pixels from the top of the window, up from roughly 475 pixels.
+
+### 3. Show original artwork and pack status in the Mods tab
+
+- **Artwork** — Show stock mod textures and the shared vanilla textures their models reference, even in a blank pack. Show the active pack’s version wherever one exists. Use an empty placeholder only when neither image is available. Browsing adds no files to the pack and leaves mod JARs untouched.
+- **Tags** — Place the source label (**Shared**, **Mod-specific** or **Unknown**) at the top left, the favorite star at the top right and **In Pack** or **Completed** at the bottom left. Keep these separate at every thumbnail size. Omit the **Missing** tag on stock artwork.
+- **Filters** — Keep the mod and source selectors. In Mods, replace the placeholder selector with **All textures**, **In pack only** and **Not in pack**.
+- **Stock artwork** — Right-click to choose **Add to pack**, **Start with blank canvas**, **Replace with PNG…** or **Use in…**. Omit **Remove** when the active pack has no copy. Reserve **+** for empty placeholders.
+- **Included artwork** — Use the included texture menu from item 1. **Remove** immediately removes the pack’s copy and reveals the stock artwork again, or hides the tile under **In pack only**. Offer **Undo** in either case.
+
 ## 0.3.1 — Completed and tested, unreleased
 
 [Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.1-integration) · [Changelog](CHANGELOG.md)

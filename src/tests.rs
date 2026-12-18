@@ -1238,3 +1238,52 @@ fn shared_mod_references_include_inherited_textures_and_keep_one_copy() -> Resul
     assert_eq!(fs::read(&jar)?, original);
     Ok(())
 }
+#[test]
+fn png_replacement_waits_for_consent_and_scales_without_touching_source() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut s = Studio::new(tmp.path().join("private"));
+    s.versions = vec![client(tmp.path())?];
+    s.location = Some(tmp.path().join("live"));
+    let r = s.call(
+        json!({"op":"create","kind":"blank","name":"PNG","version":0,"custom":true,"res":64}),
+    )?;
+    let id = r["id"].as_str().unwrap();
+    let dest = s.pack.as_ref().unwrap().work(STONE);
+    let file = tmp.path().join("Other name.png");
+    let orig = sample(128, 256)?;
+    fs::write(&file, &orig)?;
+    let inspect = |s: &mut Studio| s.inspect_png(id, STONE, orig.clone());
+    let info = inspect(&mut s)?;
+    assert_eq!(info["target"], json!([64, 128]));
+    assert_eq!(info["overwrite"], false);
+    s.call(json!({"op":"cancelPng"}))?;
+    assert!(!dest.exists());
+    assert!(s.inspect_png(id, STONE, vec![0; 80]).is_err());
+    assert!(
+        s.inspect_png(id, "assets/../textures/block/no.png", orig.clone())
+            .is_err()
+    );
+    inspect(&mut s)?;
+    s.call(json!({"op":"writePng","key":STONE,"mode":"resize"}))?;
+    assert_eq!(upscale::dimensions(&fs::read(&dest)?), Some((64, 128)));
+    assert_eq!(inspect(&mut s)?["overwrite"], true);
+    assert!(
+        s.call(json!({"op":"writePng","key":STONE,"mode":"keep"}))
+            .is_err()
+    );
+    assert_ne!(fs::read(&dest)?, orig);
+    inspect(&mut s)?;
+    s.call(json!({"op":"writePng","key":STONE,"mode":"keep","overwrite":true}))?;
+    assert_eq!(fs::read(&dest)?, orig);
+    s.call(json!({"op":"undo","keys":[STONE]}))?;
+    assert_eq!(upscale::dimensions(&fs::read(&dest)?), Some((64, 128)));
+    inspect(&mut s)?;
+    fs::remove_file(&dest)?;
+    assert!(
+        s.call(json!({"op":"writePng","key":STONE,"mode":"keep","overwrite":true}))
+            .is_err()
+    );
+    assert!(!dest.exists());
+    assert_eq!(fs::read(file)?, orig);
+    Ok(())
+}

@@ -5,6 +5,7 @@ mod location;
 mod migrate;
 mod pack;
 mod references;
+mod replacement;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -57,6 +58,7 @@ fn unique(root: &Path, name: &str) -> PathBuf {
     d
 }
 struct Studio {
+    replacement: Option<replacement::Pending>,
     update: Option<updates::Offer>,
     staged: Option<tempfile::TempPath>,
     parked: HashMap<PathBuf, Pack>,
@@ -79,6 +81,7 @@ impl Studio {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let studio = Self {
+            replacement: None,
             update: None,
             staged: None,
             parked: HashMap::new(),
@@ -182,6 +185,11 @@ impl Studio {
         let res = v["res"].as_u64().unwrap_or(16) as u32;
         let idx = |k: &str| v[k].as_u64().unwrap_or(u64::MAX) as usize;
         match op {
+            "writePng" => return self.write_png(&v),
+            "cancelPng" => {
+                self.replacement = None;
+                return Ok(V::Null);
+            }
             "checkUpdates" => {
                 self.update = None;
                 let (info, offer) = updates::check()?;
@@ -374,17 +382,7 @@ impl Studio {
                 return Ok(json!({"count":count,"path":path}));
             }
             "prepare" | "favorite" | "done" | "markDone" | "remove" | "prune" | "recover"
-            | "replace" | "undo" | "restore" | "resize" | "loadVanilla" | "loadMod"
-            | "restoreSaved" => {
-                let replacement = if op == "replace" {
-                    let Some(file) = FileDialog::new().add_filter("PNG", &["png"]).pick_file()
-                    else {
-                        return Ok(V::Null);
-                    };
-                    Some(fs::read(file)?)
-                } else {
-                    None
-                };
+            | "undo" | "restore" | "resize" | "loadVanilla" | "loadMod" | "restoreSaved" => {
                 let mut changed = vec![];
                 let mut errors = vec![];
                 for k in v["keys"]
@@ -393,7 +391,7 @@ impl Studio {
                     .iter()
                     .filter_map(V::as_str)
                 {
-                    match pack.change(k, op, mode, res, replacement.as_deref()) {
+                    match pack.change(k, op, mode, res, None) {
                         Ok(()) => changed.push(pack.item(k)),
                         Err(e) => errors.push(format!("{k}: {e:#}")),
                     }
@@ -418,11 +416,24 @@ impl Studio {
                 include_bytes!("../ui/categories.js").to_vec(),
             )),
             "/app.js" => Ok(("text/javascript", include_bytes!("../ui/app.js").to_vec())),
+            "/replacement" if request.method() == "POST" => {
+                let (id, key) = request
+                    .uri()
+                    .query()
+                    .and_then(|q| q.split_once('&'))
+                    .context("Choose a texture.")?;
+                let id = urlencoding::decode(id)?.into_owned();
+                let key = urlencoding::decode(key)?.into_owned();
+                Ok((
+                    "application/json",
+                    serde_json::to_vec(&self.inspect_png(&id, &key, request.into_body())?)?,
+                ))
+            }
             "/api" if request.method() == "POST" => Ok((
                 "application/json",
                 serde_json::to_vec(&self.call(serde_json::from_slice(request.body())?)?)?,
             )),
-            "/img" | "/thumb" | "/original" => {
+            "/img" | "/thumb" | "/reference" | "/original" => {
                 let pack = self.pack.as_ref().context("No project")?;
                 let mut params = request.uri().query().unwrap_or("").split('&');
                 let key = params.next().unwrap_or("");
@@ -434,6 +445,12 @@ impl Studio {
                 }
                 let key = urlencoding::decode(key)?;
                 let bytes = match request.uri().path() {
+                    "/reference" => pack
+                        .assets
+                        .get(key.as_ref())
+                        .context("Unknown reference.")?
+                        .bytes
+                        .clone(),
                     "/thumb" => pack.thumbnail(&key)?,
                     "/img" if pack.preview_scale(&key) > 1 => pack.assets[&*key].bytes.clone(),
                     other => pack.bytes(&key, other == "/original")?,

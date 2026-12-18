@@ -114,7 +114,7 @@ impl Studio {
 }
 
 impl Pack {
-    fn transfer_check(&self, key: &str) -> Result<V> {
+    pub(crate) fn transfer_check(&self, key: &str) -> Result<V> {
         ensure!(texture(key), "Invalid texture path.");
         let file = self.work(key);
         let side = self.work(&format!("{key}.mcmeta"));
@@ -139,7 +139,13 @@ impl Pack {
             "done":state.is_some_and(|s|s.complete)}),
         )
     }
-    fn receive(&mut self, key: &str, png: &[u8], meta: Option<&[u8]>, check: &V) -> Result<()> {
+    pub(crate) fn receive(
+        &mut self,
+        key: &str,
+        png: &[u8],
+        meta: Option<&[u8]>,
+        check: &V,
+    ) -> Result<()> {
         ensure!(
             self.transfer_check(key)? == *check,
             "The destination changed. Please retry."

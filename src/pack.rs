@@ -388,7 +388,7 @@ fn png(img: &DynamicImage) -> Result<Vec<u8>> {
     img.write_to(&mut out, ImageFormat::Png)?;
     Ok(out.into_inner())
 }
-fn scale(bytes: &[u8], res: u32, mode: &str, base_width: u32) -> Result<Vec<u8>> {
+pub(crate) fn scale(bytes: &[u8], res: u32, mode: &str, base_width: u32) -> Result<Vec<u8>> {
     ensure!(
         [16, 32, 64, 128, 256, 512].contains(&res),
         "Invalid resolution."
@@ -436,7 +436,7 @@ impl Asset {
             .is_some_and(|v| v.get("animation").is_some());
         self.meta = meta;
     }
-    fn base_width(&self, key: &str) -> u32 {
+    pub(crate) fn base_width(&self, key: &str) -> u32 {
         if let Some(w) = self.bytes.get(16..20) {
             u32::from_be_bytes(w.try_into().unwrap())
         } else if key.contains("/textures/block/") || key.contains("/textures/item/") {

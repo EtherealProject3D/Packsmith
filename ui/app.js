@@ -285,7 +285,7 @@ function draw(force=false){
   const reference=slot&&$('placeholders').value==='reference'&&(t.canVanilla||t.canMod);
   const state=reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
   html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
-  (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
+  (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,reference?'reference':'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
   (tab==='Mods'?'<span class="origin '+t.sourceType+'">'+t.sourceType+'</span>':'')+
   (t.missingSource?'':'<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>')+
   (state?'<span class="status '+(reference?'reference':slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
@@ -295,6 +295,55 @@ function draw(force=false){
 }
 $('groups').onscroll=saveCategory;
 $('viewport').onscroll=()=>{draw();saveCategory()};new ResizeObserver(()=>draw()).observe($('viewport'));
+function pickPng(t){
+ if(!pack||busy||t.missingSource)return;
+ const picker=document.createElement('input');
+ picker.type='file';picker.accept='.png,image/png';
+ picker.onchange=()=>{if(picker.files[0])replacePng(t,picker.files[0])};
+ picker.click();
+}
+async function replacePng(t,file){
+ if(!pack||busy||modal.open||lib.get(t.k)!==t||t.missingSource)return;
+ if(!/\.png$/i.test(file.name)||file.size>64*1024*1024)return failure(Error('Choose one PNG file up to 64 MB.'));
+ const key=t.k,id=pack.id;
+ const result=await wait('Checking PNG…',async()=>{
+  const r=await fetch('/replacement?'+encodeURIComponent(id)+'&'+encodeURIComponent(key),
+   {method:'POST',headers:{'Content-Type':'image/png'},body:await file.arrayBuffer()});
+  if(!r.ok)throw Error(await r.text());
+  return r.json();
+ });
+ if(!result)return;
+ const write=mode=>{
+  modal.oncancel=null;modal.close();
+  return wait('Saving PNG…',async()=>{
+   const item=await rpc('writePng',{key,mode,overwrite:result.overwrite,project:id});
+   Object.assign(t,item);epoch++;updateFooter();filter(false);
+   toast(t.name+' saved'+(pack.archive?' to the working copy. Choose Save ZIP when ready.':'.'));
+  });
+ };
+ const cancel=()=>{modal.oncancel=null;modal.close();rpc('cancelPng')};
+ const actions=()=>{
+  $('cancelPng').onclick=$('close').onclick=cancel;
+  modal.oncancel=e=>{e.preventDefault();cancel()};
+ };
+ const dims=a=>a.join(' × ')+' px';
+ const chooseSize=()=>{
+  if(!result.mismatch)return write('keep');
+  dialog('Choose PNG resolution','<p>'+esc(file.name)+' → '+esc(t.name)+'</p>'+
+   '<div class="data">Original PNG<strong>'+dims(result.original)+'</strong></div>'+
+   '<div class="data">Match '+pack.resolution+'× pack<strong>'+dims(result.target)+'</strong></div>'+
+   (result.canResize?'':'<p>Target exceeds the resize limit. You can keep the original resolution.</p>')+
+   btn('keepSize','Keep Original Resolution','full','image')+
+   btn('resizePng','Resize to Match Pack','full','grid')+
+   '<div class="row actions">'+btn('cancelPng','Cancel')+'</div>');
+  actions();$('keepSize').onclick=()=>write('keep');$('resizePng').disabled=!result.canResize;
+  $('resizePng').onclick=()=>write('resize');
+ };
+ if(!result.overwrite)return chooseSize();
+ dialog('Replace '+t.name+'?','<p>Replace the '+(result.done?'completed ':'')+'texture in '+esc(pack.name)+' with '+esc(file.name)+'? The replacement will be marked unfinished.</p>'+
+  '<div class="path">'+esc(key)+'</div><div class="row actions">'+btn('cancelPng','Cancel')+btn('acceptPng','Replace','primary')+'</div>');
+ actions();$('acceptPng').onclick=chooseSize;
+}
 function choose(i,ctrl,shift){
  const t=items[i];if(!t)return;
  if(shift)selection=new Set(items.slice(Math.min(anchor,i),Math.max(anchor,i)+1));
@@ -313,7 +362,11 @@ $('grid').onclick=e=>{
 $('grid').oncontextmenu=e=>{
  const card=e.target.closest('.card');if(!card||busy||modal.open)return;
  e.preventDefault();const i=+card.dataset.index;
- choose(i,false,false);if(!items[i].missingSource)useIn(items[i]);
+ choose(i,false,false);
+ const t=items[i];if(t.missingSource)return;
+ dialog(t.name,'<div class="path">'+esc(t.k)+'</div>'+btn('pickPng','Replace with PNG…','full','import')+btn('copyTexture','Use in…','full','layers'));
+ $('pickPng').onclick=()=>{modal.close();pickPng(t)};
+ $('copyTexture').onclick=()=>{modal.close();useIn(t)};
 };
 document.onkeydown=e=>{
  if(modal.open||busy||!pack)return;
@@ -366,7 +419,7 @@ function preview(){
   (saved?btn(t.pruned?'recover':'prepare','Reinclude saved PNG','primary full','plus'):t.rev?btn('openEditor','Open PNG in editor','primary full','edit')+btn('folder','Show PNG in folder','full','folder'):
    '<div class="row prepareRow">'+btn('prepare','Prepare PNG','primary','plus')+btn('prepareOpen','Prepare &amp; open','','edit')+'</div>')+
   '<div class="data editorChoice"><span>Default editor</span>'+btn('editorChoice','<span class="cut">'+esc(cat.editor.label)+'</span>'+icon('down'),'bare')+'</div>')+
- '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace PNG','','import'))+
+ '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace with PNG…','','import'))+
  (t.included&&!multi?btn('done',t.done?'Reopen':'Mark done','','check'):btn('favorite',t.fav?'Unfavorite':'Favorite','','star'))+'</div>'+
  '<div class="row small">'+(t.rev&&!multi?btn('resize','Resize','bare')+btn('restore','Restore','bare')+btn('undo','Undo','bare'):'')+
  ([...selection].some(x=>x.included)?btn('remove','Exclude','bare'):'')+
@@ -561,6 +614,7 @@ $('info').onclick=async e=>{
  const op=e.target.closest('button')?.id;if(!op)return;
  if(op==='editorChoice')return editorChoice();
  if(op==='useIn')return useIn(active);
+ if(op==='replace')return pickPng(active);
  if(op==='restoreSaved')return confirmAction('Restore saved PNG?','Replace the working PNG and its metadata with the saved copy. This discards changes made to this working PNG.',()=>change(op,[active]));
  if(op==='markDone')return change(op,[...selection].filter(t=>t.included&&!t.done));
  if(op==='remove'){
@@ -575,7 +629,7 @@ $('info').onclick=async e=>{
   dialog('Resize working PNG','<p>Resize your current artwork and keep one backup of the previous PNG.</p><label>Target resolution<select id="resizeTarget">'+resolution(pack.resolution)+'</select></label><label>Scaling method<select id="resizeMethod"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option></select></label>'+btn('scale','Resize PNG','primary full'));
   $('scale').onclick=()=>{method=$('resizeMethod').value;target=+$('resizeTarget').value;modal.close();change('resize')};return;
  }
- if(['restore','replace','undo'].includes(op)&&active.rev){
+ if(['restore','undo'].includes(op)&&active.rev){
   confirmAction('Replace this working PNG?','Packsmith will keep one backup of the existing file. Unsaved changes in an external editor are separate.',()=>change(op));return;
  }
  if(op==='prepare'&&selection.size>1){

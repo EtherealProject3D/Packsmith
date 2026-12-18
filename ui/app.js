@@ -452,7 +452,7 @@ document.addEventListener('focusin',e=>{if(!menu.hidden&&!menu.contains(e.target
 window.addEventListener('blur',()=>dismissMenu());
 window.addEventListener('resize',()=>dismissMenu());
 menu.oncontextmenu=e=>e.preventDefault();
-function textureMenu(card,t,point){
+function textureMenu(card,t,point,fromPlus=false){
  if(!t||t.missingSource)return;
  const act=op=>()=>change(op,[t]);
  const copy=['copyTexture','Use in…','layers',()=>useIn(t)];
@@ -460,9 +460,9 @@ function textureMenu(card,t,point){
  if(!t.included){
   const options=[];
   if(t.canVanilla||t.canMod)options.push(['addStock',stock(t)?'Add to pack':t.canMod?'Load mod texture':'Load vanilla texture','plus',act(sourceAction(t))]);
-  if(t.library)options.push(['startBlank','Start with blank canvas','image',act('blankCanvas')]);
+  if(!fromPlus&&stock(t))options.push(['startBlank','Start with blank canvas','image',act('blankCanvas')]);
   options.push(pick);
-  if(t.library||t.excluded||t.pruned||t.rev)options.push(null,copy);
+  if(!fromPlus&&(t.library||t.excluded||t.pruned||t.rev))options.push(null,copy);
   return popup(card,options,point);
  }
  popup(card,[
@@ -480,7 +480,7 @@ $('grid').onclick=e=>{
  const card=e.target.closest('.card');if(!card||busy||modal.open)return;const i=+card.dataset.index;
  if(e.target.closest('.star'))return change('favorite',[items[i]]);
  choose(i,e.ctrlKey,e.shiftKey);
- if(!e.ctrlKey&&!e.shiftKey&&e.target.closest('.loadSlot'))textureMenu(card,items[i],e.detail?{x:e.clientX,y:e.clientY}:null);
+ if(!e.ctrlKey&&!e.shiftKey&&e.target.closest('.loadSlot'))textureMenu(card,items[i],e.detail?{x:e.clientX,y:e.clientY}:null,true);
 };
 $('grid').oncontextmenu=e=>{
  const card=e.target.closest('.card');if(!card||busy||modal.open)return;

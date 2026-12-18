@@ -58,11 +58,12 @@
  assert(pack.name==='First'&&tab==='Blocks'&&card().classList.contains('placeholder'),'Blank pack');
  const contextMenu=()=>card().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-1,clientY:innerHeight-1}));
  card().querySelector('.loadSlot').click();
- assert(!modal.open&&!menu.hidden&&$('addStock')&&$('startBlank')&&$('pickPng')&&!items[0].included,'Plus menu without writes');
+ assert(!modal.open&&!menu.hidden&&$('addStock')&&!$('startBlank')&&$('pickPng')&&menu.children.length===2&&!items[0].included,'Plus menu without writes');
  document.body.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true}));
  assert(menu.hidden&&!items[0].included,'Outside click dismisses menu');
- card().querySelector('.loadSlot').click();
- $('startBlank').click();
+ $('method').value='blank';
+ $('method').dispatchEvent(new Event('change'));
+ $('prepare').click();
  await until(()=>!busy&&items[0].included,'Blank canvas created');
  const firstBlock=items[0];
  slots('hide');

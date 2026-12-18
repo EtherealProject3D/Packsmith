@@ -1,5 +1,32 @@
 # Packsmith roadmap
 
+## 0.3.3 — In development
+
+### 1. Simplify the placeholder + menu
+
+Remove **Start with blank canvas** from the placeholder **+** menu. Keep **Load vanilla texture** and **Choose PNG…** available there. Keep **Blank canvas** in the preview panel’s preparation options so users can still create a transparent PNG.
+
+### 2. Show the version beside Packsmith in the title bar
+
+Display the running app’s version immediately after its name in the Windows title bar. For this build, the title will read **Packsmith 0.3.3 · Resource Pack Studio**. Use the build version so the title stays current with future updates.
+
+### 3. Move Reinclude saved PNG to the right-click menu
+
+Keep the preview panel focused on viewing textures and preparing them for editing. Remove **Reinclude saved PNG** from the panel and show it in the tile’s right-click menu only when a saved PNG is available to restore. Keep the **+** menu simple and leave the immediate **Undo** action available after removal.
+
+### 4. Ask before replacing a PNG only when it exists in the active pack
+
+Apply the same rules to **Choose PNG…** and drag-and-drop. Add a PNG to a blank or previously removed tile without an overwrite prompt. Preserve any saved recovery copy and companion metadata. Ask for confirmation before overwriting an existing PNG in the active pack. When resolutions differ, still offer to keep the original size or resize to match the pack.
+
+### 5. Prepare textures in the preview panel and open them in the preferred editor
+
+Remove the separate **Load vanilla** button from the preview panel. Keep it in the placeholder **+** menu.
+
+- For a missing vanilla texture, default **Preparation** to **Vanilla texture** and **Resolution** to the active pack’s base resolution, including in blank packs. Keep **Blank canvas** available.
+- When scaling the vanilla artwork to the selected resolution, offer **Pixel perfect** (nearest neighbor) and **Smooth** (Lanczos) in a separate **Scaling method** dropdown.
+- **Prepare & Open in Editor** creates the PNG in the active pack using those settings and opens it in the preferred editor. Keep the **Default editor** selector available.
+- For an existing PNG, offer **Open in Editor** and **Show PNG in Folder**. Open the working file directly without rescaling it.
+
 ## 0.3.2 — Completed and tested, unreleased
 
 [Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.2-integration) · [Changelog](CHANGELOG.md)
@@ -131,7 +158,6 @@ Drag a PNG onto a vanilla or modded texture tile in the active pack. Highlight t
 ## Planned
 
 - The next full release milestone is **0.4.0**. The feature list remains open.
-- A future opt-in for development updates will be off by default. Its target version is undecided.
 
 ## Released
 

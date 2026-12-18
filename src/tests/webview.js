@@ -56,6 +56,13 @@
   return;
  }
  assert(pack.name==='First'&&tab==='Blocks'&&card().classList.contains('placeholder'),'Blank pack');
+ category('Weapons & Tools');
+ assert(items.length===2&&$('groups').children.length===3,'All weapons and tools');
+ $('groups').children[1].click();
+ assert(items.length===1&&items[0].k.endsWith('/iron_sword.png'),'Weapons only');
+ $('groups').children[2].click();
+ assert(items.length===1&&items[0].k.endsWith('/iron_axe.png'),'Axes only under Tools');
+ category('Blocks');
  const contextMenu=()=>card().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:innerWidth-1,clientY:innerHeight-1}));
  card().querySelector('.loadSlot').click();
  assert(!modal.open&&!menu.hidden&&$('addStock')&&!$('startBlank')&&$('pickPng')&&menu.children.length===2&&!items[0].included,'Plus menu without writes');

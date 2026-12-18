@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ tools:'M3 3l4 1 12 12-3 3L4 7z M13 20l7-7 M16 16l5 5 M3 21l6-6 M14 8l5-5 M14 3q6 0 7 7',
  update:'M20 10A8 8 0 0 0 6 6L3 9M3 4V9H8M4 14A8 8 0 0 0 18 18L21 15M21 20V15H16',
  cube:'M12 2 22 7.5V17L12 22 2 17V7.5ZM2 7.5 12 13 22 7.5M12 13V22',
  grid:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
@@ -29,7 +30,7 @@ const num=n=>n.toLocaleString('en-US');
 const modal=$('modal');
 let pack,cat,tab='Blocks',group='All',mod='',active,items=[],lib=new Map(),selection=new Set(),epoch=0,busy=false;
 let mode='2D',tile=3,zoom=1,compare=false,rotX=-23,rotY=-35,cardSize=146,timer,previewId=0,anchor=0;
-const tabs={'All':'grid','Blocks':'cube','Items':'items','Mobs':'mobs','Armor & Gear':'armor','Objects':'layers','UI & HUD':'ui','World & Maps':'sun','Effects':'effect','Paintings':'image','Mods':'mods'};
+const tabs={'All':'grid','Blocks':'cube','Items':'items','Weapons & Tools':'tools','Mobs':'mobs','Armor & Gear':'armor','Objects':'layers','UI & HUD':'ui','World & Maps':'sun','Effects':'effect','Paintings':'image','Mods':'mods'};
 const featured=('block/diamond_ore block/oak_planks block/moss_block block/bricks block/amethyst_block block/bookshelf block/crafting_table_top block/stone_bricks block/melon_side block/gold_block block/cherry_leaves block/oxidized_copper block/glowstone block/grass_block_side block/lapis_block block/cobblestone block/carved_pumpkin block/dirt block/diamond_block block/birch_log block/bamboo_planks block/redstone_ore block/emerald_block block/sand block/bee_nest_front block/obsidian block/azalea_leaves block/iron_ore block/sea_lantern block/hay_block_side entity/zombie/zombie entity/skeleton/skeleton entity/player/wide/alex item/apple item/diamond item/golden_carrot item/ender_pearl item/book item/emerald item/bucket item/honey_bottle gui/sprites/hud/heart/full gui/sprites/hud/food_full gui/sprites/hud/armor_full gui/sprites/hud/crosshair gui/sprites/hud/hotbar gui/sprites/widget/button gui/container/inventory gui/container/crafting_table gui/sprites/hud/experience_bar_progress gui/sprites/hud/air gui/sprites/widget/checkbox_selected').split(' ');
 function classify(t){
  const bits=t.k.split('/');t.ns=bits[1];t.path=bits.slice(3).join('/');t.type=bits[3];
@@ -285,7 +286,7 @@ function filter(reset){
   if(source)subset=subset.filter(t=>t.sourceType===source);
  }
  const sub=t=>tab==='All'?t.section:tab==='Mods'?modGroup(t.path.slice(0,-4)):t.group;
- const groups=['All',...[...new Set(subset.map(sub))].sort((a,b)=>tab==='All'?Object.keys(tabs).indexOf(a)-Object.keys(tabs).indexOf(b):a.localeCompare(b))];
+ const groups=tab==='Weapons & Tools'?['All','Weapons','Tools']:['All',...[...new Set(subset.map(sub))].sort((a,b)=>tab==='All'?Object.keys(tabs).indexOf(a)-Object.keys(tabs).indexOf(b):a.localeCompare(b))];
  if(!groups.includes(group))group='All';
  $('groups').innerHTML=(groups.length>2?groups.map(g=>'<button class="'+(g===group?'active':'')+'">'+esc(g)+'</button>').join(''):'');
  const chips=$('groups');

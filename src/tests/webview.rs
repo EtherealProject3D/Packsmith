@@ -24,6 +24,8 @@ fn webview_smoke() -> Result<()> {
         .map(|key| (key.as_str(), png.as_slice()))
         .collect();
     entries.push((STONE, &png));
+    entries.push(("assets/minecraft/textures/item/iron_axe.png", &png));
+    entries.push(("assets/minecraft/textures/item/iron_sword.png", &png));
     entries.push(("assets/minecraft/textures/block/glass.png", &png));
     entries.push((
         "version.json",

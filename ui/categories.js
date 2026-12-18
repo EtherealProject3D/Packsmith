@@ -494,16 +494,16 @@ item/vindicator_spawn_egg item/wandering_trader_spawn_egg item/warden_spawn_egg 
 item/wither_skeleton_spawn_egg item/wither_spawn_egg item/wolf_spawn_egg item/zoglin_spawn_egg
 item/zombie_horse_spawn_egg item/zombie_nautilus_spawn_egg item/zombie_spawn_egg
 item/zombie_villager_spawn_egg item/zombified_piglin_spawn_egg`);
-register('Items', 'Tools & Buckets', `item/axolotl_bucket item/brush item/bucket item/carrot_on_a_stick item/cod_bucket item/copper_axe
-item/copper_hoe item/copper_pickaxe item/copper_shovel item/diamond_axe item/diamond_hoe
-item/diamond_pickaxe item/diamond_shovel item/fishing_rod item/fishing_rod_cast item/flint_and_steel
-item/golden_axe item/golden_hoe item/golden_pickaxe item/golden_shovel item/iron_axe item/iron_hoe
-item/iron_pickaxe item/iron_shovel item/lava_bucket item/lead item/milk_bucket item/name_tag
-item/netherite_axe item/netherite_hoe item/netherite_pickaxe item/netherite_shovel
-item/powder_snow_bucket item/pufferfish_bucket item/salmon_bucket item/shears item/spyglass
-item/spyglass_model item/stone_axe item/stone_hoe item/stone_pickaxe item/stone_shovel
-item/sulfur_cube_bucket item/tadpole_bucket item/tropical_fish_bucket item/warped_fungus_on_a_stick
-item/water_bucket item/wooden_axe item/wooden_hoe item/wooden_pickaxe item/wooden_shovel`);
+register('Items', 'Buckets & Gear', `item/axolotl_bucket item/bucket item/carrot_on_a_stick item/cod_bucket item/lava_bucket item/lead
+item/milk_bucket item/name_tag item/powder_snow_bucket item/pufferfish_bucket item/salmon_bucket
+item/spyglass item/spyglass_model item/sulfur_cube_bucket item/tadpole_bucket item/tropical_fish_bucket
+item/warped_fungus_on_a_stick item/water_bucket`);
+register('Weapons & Tools', 'Tools', `item/brush item/copper_axe item/copper_hoe item/copper_pickaxe item/copper_shovel item/diamond_axe
+item/diamond_hoe item/diamond_pickaxe item/diamond_shovel item/fishing_rod item/fishing_rod_cast
+item/flint_and_steel item/golden_axe item/golden_hoe item/golden_pickaxe item/golden_shovel item/iron_axe
+item/iron_hoe item/iron_pickaxe item/iron_shovel item/netherite_axe item/netherite_hoe
+item/netherite_pickaxe item/netherite_shovel item/shears item/stone_axe item/stone_hoe item/stone_pickaxe
+item/stone_shovel item/wooden_axe item/wooden_hoe item/wooden_pickaxe item/wooden_shovel`);
 register('Items', 'Transport', `item/acacia_boat item/acacia_chest_boat item/bamboo_chest_raft item/bamboo_raft item/birch_boat
 item/birch_chest_boat item/cherry_boat item/cherry_chest_boat item/chest_minecart
 item/command_block_minecart item/dark_oak_boat item/dark_oak_chest_boat item/furnace_minecart
@@ -513,16 +513,16 @@ item/pale_oak_chest_boat item/poplar_boat item/poplar_chest_boat item/spruce_boa
 item/spruce_chest_boat item/tnt_minecart`);
 register('Items', 'Treasures & Keys', `item/end_crystal item/ender_eye item/ender_pearl item/heart_of_the_sea item/nether_star
 item/ominous_trial_key item/totem_of_undying item/trial_key`);
-register('Items', 'Weapons', `item/arrow item/bow item/bow_pulling_0 item/bow_pulling_1 item/bow_pulling_2 item/copper_spear
+register('Items', 'Projectiles', `item/fire_charge item/firework_rocket item/firework_star item/firework_star_overlay item/snowball
+item/wind_charge`);
+register('Weapons & Tools', 'Weapons', `item/arrow item/bow item/bow_pulling_0 item/bow_pulling_1 item/bow_pulling_2 item/copper_spear
 item/copper_spear_in_hand item/copper_sword item/crossbow_arrow item/crossbow_firework
 item/crossbow_pulling_0 item/crossbow_pulling_1 item/crossbow_pulling_2 item/crossbow_standby
-item/diamond_spear item/diamond_spear_in_hand item/diamond_sword item/fire_charge
-item/firework_rocket item/firework_star item/firework_star_overlay item/golden_spear
+item/diamond_spear item/diamond_spear_in_hand item/diamond_sword item/golden_spear
 item/golden_spear_in_hand item/golden_sword item/iron_spear item/iron_spear_in_hand item/iron_sword
-item/mace item/netherite_spear item/netherite_spear_in_hand item/netherite_sword item/snowball
-item/spectral_arrow item/stone_spear item/stone_spear_in_hand item/stone_sword item/tipped_arrow_base
-item/tipped_arrow_head item/trident item/wind_charge item/wooden_spear item/wooden_spear_in_hand
-item/wooden_sword`);
+item/mace item/netherite_spear item/netherite_spear_in_hand item/netherite_sword item/spectral_arrow
+item/stone_spear item/stone_spear_in_hand item/stone_sword item/tipped_arrow_base item/tipped_arrow_head
+item/trident item/wooden_spear item/wooden_spear_in_hand item/wooden_sword`);
 register('Mobs', 'Aquatic', `entity/axolotl/axolotl_blue entity/axolotl/axolotl_blue_baby entity/axolotl/axolotl_cyan
 entity/axolotl/axolotl_cyan_baby entity/axolotl/axolotl_gold entity/axolotl/axolotl_gold_baby
 entity/axolotl/axolotl_lucy entity/axolotl/axolotl_lucy_baby entity/axolotl/axolotl_wild
@@ -834,8 +834,8 @@ entity/decorated_pot/plenty_pottery_pattern entity/decorated_pot/prize_pottery_p
 entity/decorated_pot/scrape_pottery_pattern entity/decorated_pot/sheaf_pottery_pattern
 entity/decorated_pot/shelter_pottery_pattern entity/decorated_pot/skull_pottery_pattern
 entity/decorated_pot/snort_pottery_pattern`);
-register('Objects', 'Projectiles & Lines', `entity/fishing/fishing_hook entity/lead_knot/lead_knot entity/projectiles/arrow
-entity/projectiles/arrow_spectral entity/projectiles/arrow_tipped entity/projectiles/wind_charge
+register('Objects', 'Projectiles & Lines', `entity/fishing/fishing_hook entity/lead_knot/lead_knot entity/projectiles/wind_charge`);
+register('Weapons & Tools', 'Weapons', `entity/projectiles/arrow entity/projectiles/arrow_spectral entity/projectiles/arrow_tipped
 entity/trident/trident entity/trident/trident_riptide`);
 register('UI & HUD', 'Advancements & Stats', `gui/advancements/backgrounds/adventure gui/advancements/backgrounds/end
 gui/advancements/backgrounds/husbandry gui/advancements/backgrounds/nether
@@ -1247,7 +1247,9 @@ function categoryFor(path,modded){
  // Keep unfamiliar paths visible, even on older clients and custom packs.
  const [type,family]=name.split('/');
  if(type==='item'){
-  for(const [suffix,group] of [['_spawn_egg','Spawn Eggs'],['_door','Doors'],['_sign','Signs'],['_sword','Weapons'],['_spear','Weapons'],['_pickaxe','Tools & Buckets'],['_bucket','Tools & Buckets']])
+  if(/(?:\/|_)(?:axe|pickaxe|hoe|shovel|spade|shears|fishing_rod(?:_cast)?|flint_and_steel|brush)$/.test(name))return ['Weapons & Tools','Tools'];
+  if(/(?:\/|_)(?:sword|spear(?:_in_hand)?|bow(?:_pulling_\d+|_standby)?|crossbow(?:_\w+)?|arrow|trident|mace)$/.test(name))return ['Weapons & Tools','Weapons'];
+  for(const [suffix,group] of [['_spawn_egg','Spawn Eggs'],['_door','Doors'],['_sign','Signs'],['_bucket','Buckets & Gear']])
    if(name.endsWith(suffix))return ['Items',group];
   if(/\/music_disc_/.test(name))return ['Items','Music'];
  }

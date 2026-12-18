@@ -8,6 +8,7 @@ use std::{collections::HashSet, fs, path::Path};
 impl Studio {
     pub fn transfer_targets(&self, key: &str) -> Result<V> {
         let source = self.pack.as_ref().context("Open a project first.")?;
+        crate::location::check_location(&source.dir, &source.p)?;
         ensure!(
             texture(key) && source.assets.contains_key(key),
             "Choose a texture."
@@ -115,6 +116,7 @@ impl Studio {
 
 impl Pack {
     pub(crate) fn transfer_check(&self, key: &str) -> Result<V> {
+        crate::location::check_location(&self.dir, &self.p)?;
         ensure!(texture(key), "Invalid texture path.");
         let file = self.work(key);
         let side = self.work(&format!("{key}.mcmeta"));

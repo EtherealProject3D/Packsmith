@@ -126,13 +126,14 @@ impl Studio {
         self.remember()
     }
     fn switch(&mut self, dir: &Path) -> Result<()> {
-        if self.pack.as_ref().is_some_and(|p| p.dir == dir) {
-            return Ok(());
+        if let Some(current) = self.pack.as_ref().filter(|p| p.dir == dir) {
+            return location::check_location(&current.dir, &current.p);
         }
         let tab = self
             .parked
             .get_mut(dir)
             .context("That project tab is no longer open.")?;
+        location::check_location(&tab.dir, &tab.p)?;
         tab.refresh()?;
         let next = self.parked.remove(dir).unwrap();
         self.activate(next)
@@ -143,10 +144,11 @@ impl Studio {
             .iter()
             .chain(self.parked.values())
             .find(|p| {
-                [Some(&p.dir), p.p.live.as_ref(), p.p.archive.as_ref()]
-                    .into_iter()
-                    .flatten()
-                    .any(|d| d.canonicalize().is_ok_and(|d| d == path))
+                location::check_location(&p.dir, &p.p).is_ok()
+                    && [Some(&p.dir), p.p.live.as_ref(), p.p.archive.as_ref()]
+                        .into_iter()
+                        .flatten()
+                        .any(|d| d.canonicalize().is_ok_and(|d| d == path))
             })
             .map(|p| p.dir.clone())
     }
@@ -331,6 +333,11 @@ impl Studio {
                 pack.save()?;
                 self.remember()?;
                 return Ok(self.pack.as_ref().unwrap().overview());
+            }
+            // An external move can leave an unrelated folder under the old
+            // name. Don't let background polling adopt its files or identity.
+            "refresh" if location::check_location(&pack.dir, &pack.p).is_err() => {
+                return Ok(json!([]));
             }
             "refresh" => return Ok(json!(pack.refresh()?)),
             "model" => return Ok(pack.models.get(key).cloned().unwrap_or(V::Null)),

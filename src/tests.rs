@@ -1287,3 +1287,27 @@ fn png_replacement_waits_for_consent_and_scales_without_touching_source() -> Res
     assert_eq!(fs::read(file)?, orig);
     Ok(())
 }
+
+mod webview;
+
+#[test]
+fn replacing_an_open_folder_requires_new_edit_consent() -> Result<()> {
+    let tmp = tempdir()?;
+    let mut app = Studio::new(tmp.path().join("private"));
+    app.versions = vec![client(tmp.path())?];
+    app.location = Some(tmp.path().join("packs"));
+    let pack=app.call(json!({"op":"create","version":0,"kind":"vanilla","name":"Original","custom":true,"res":16}))?;
+    let folder = tmp.path().join("packs/Original");
+    let moved = tmp.path().join("moved");
+    fs::rename(&folder, &moved)?;
+    fs::create_dir(&folder)?;
+    fs::copy(moved.join("pack.mcmeta"), folder.join("pack.mcmeta"))?;
+    assert_eq!(app.call(json!({"op":"refresh"}))?, json!([]));
+    assert!(app.pack.as_ref().unwrap().transfer_check(STONE).is_err());
+    app.source = Some(folder.clone());
+    assert_eq!(app.call(json!({"op":"openPack"}))?["unfamiliar"], true);
+    assert!(!folder.join(STONE).exists());
+    app.source = Some(moved);
+    assert_eq!(app.call(json!({"op":"openPack"}))?["id"], pack["id"]);
+    Ok(())
+}

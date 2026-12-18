@@ -1,0 +1,116 @@
+//! Exercise the shipped HTML, scripts and protocol in an isolated WebView2 profile.
+use super::*;
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+use winit::platform::{pump_events::EventLoopExtPumpEvents, windows::EventLoopBuilderExtWindows};
+
+#[test]
+#[ignore = "Requires Windows WebView2 and a desktop session"]
+#[allow(deprecated)] // Pump a bounded, hidden test window on the test thread.
+fn webview_smoke() -> Result<()> {
+    let temp = tempdir()?;
+    let jar = temp.path().join("client.jar");
+    let png = sample(16, 16)?;
+    let keys: Vec<_> = (0..150)
+        .flat_map(|i| {
+            ["block", "item"]
+                .map(|folder| format!("assets/minecraft/textures/{folder}/sample_{i}.png"))
+        })
+        .collect();
+    let mut entries: Vec<_> = keys
+        .iter()
+        .map(|key| (key.as_str(), png.as_slice()))
+        .collect();
+    entries.push((STONE, &png));
+    entries.push((
+        "version.json",
+        br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+    ));
+    archive(&jar, &entries)?;
+    let root = temp.path().join("Private");
+    let packs = temp.path().join("resourcepacks");
+    let mut studio = Studio::new(root.clone());
+    studio.versions = vec![inspect(&jar)?];
+    let mods = temp.path().join("mods");
+    fs::create_dir(&mods)?;
+    let mod_jar = mods.join("sample.jar");
+    archive(&mod_jar, &[
+        (MOD, &png),
+        ("assets/test_mod/models/item/combo.json", br#"{"textures":{"layer0":"minecraft:block/stone","layer1":"test_mod:item/apple","layer2":"test_mod:item/unknown"}}"#),
+    ])?;
+    let original = fs::read(&mod_jar)?;
+    studio.mods = vec![mods.clone()];
+    studio.location = Some(packs.clone());
+    for name in ["Second", "First"] {
+        studio.call(
+            json!({"op":"create","kind":"blank","custom":true,"name":name,"version":0,"mods":0,"res":32}),
+        )?;
+    }
+    drop(studio);
+    let mut ev = EventLoop::builder().with_any_thread(true).build()?;
+    let window = ev.create_window(
+        Window::default_attributes()
+            .with_visible(false)
+            .with_inner_size(LogicalSize::new(1200, 780)),
+    )?;
+    let mut context = WebContext::new(Some(temp.path().join("profile")));
+    for phase in 0..2 {
+        let mut app = Studio::new(root.clone());
+        app.versions = vec![inspect(&jar)?];
+        app.mods = vec![mods.clone()];
+        let app = Mutex::new(app);
+        let (tx, rx) = mpsc::channel();
+        let on_error = "window.addEventListener('error',e=>window.ipc.postMessage(e.message+' line '+e.lineno))";
+        let view = WebViewBuilder::new_with_web_context(&mut context)
+            .with_custom_protocol("studio".into(), move |_, req| {
+                let script = req.uri().path() == "/app.js";
+                let (status, mime, mut data) = match app.lock().unwrap().route(req) {
+                    Ok((mime, data)) => (200, mime, data),
+                    Err(e) => (400, "text/plain", e.to_string().into_bytes()),
+                };
+                if script {
+                    data.extend_from_slice(format!("\nconst testPhase={phase};\n").as_bytes());
+                    data.extend_from_slice(include_bytes!("webview.js"));
+                }
+                Response::builder()
+                    .status(status)
+                    .header("Content-Type", mime)
+                    .header("Cache-Control", "no-store")
+                    .body(data.into())
+                    .unwrap()
+            })
+            .with_ipc_handler(move |message| {
+                let _ = tx.send(message.into_body());
+            })
+            .with_initialization_script(on_error)
+            .with_url("studio://localhost/")
+            .build_as_child(&window)?;
+        let start = Instant::now();
+        loop {
+            ev.pump_events(Some(Duration::from_millis(20)), |_, _| {});
+            if let Ok(result) = rx.try_recv() {
+                assert_eq!(result, "ok", "WebView phase {phase}");
+                break;
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(40),
+                "WebView timed out (phase {phase})"
+            );
+        }
+        drop(view);
+    }
+    assert_eq!(fs::read(&mod_jar)?, original);
+    assert_eq!(fs::read(packs.join("Renamed").join(MOD))?, png);
+    assert!(!packs.join("Renamed").join(STONE).exists());
+    let out = packs.join("Renamed/assets/minecraft/textures/item/sample_0.png");
+    assert_eq!(decode(&fs::read(out)?)?.dimensions(), (32, 32));
+    assert!(
+        !packs
+            .join("Second/assets")
+            .join("minecraft/textures/item/sample_0.png")
+            .exists()
+    );
+    Ok(())
+}

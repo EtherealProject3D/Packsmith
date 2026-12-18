@@ -1,0 +1,86 @@
+// Appended to app.js only in the isolated WebView test.
+(async()=>{
+ const assert=(ok,reason)=>{if(!ok)throw Error(reason)};
+ const until=async(fn,reason)=>{
+  for(let i=0;i<150;i++){
+   if(fn())return;
+   await new Promise(done=>setTimeout(done,35));
+  }
+  throw Error(reason+' '+modal.innerText.slice(0,200));
+ };
+ const category=name=>$('tabs').querySelector('[data-tab="'+name+'"]').click();
+ const scroll=()=>Math.round($('viewport').scrollTop);
+ const slots=value=>{$('placeholders').value=value;$('placeholders').onchange()};
+ const card=()=>document.querySelector('#grid .card');
+ await until(()=>pack&&!busy,'Loading pack');
+ if(testPhase===1){
+  assert(pack.name==='Renamed'&&tab==='Items'&&scroll()===410,'Remember item position on reopen '+pack.name+' '+tab+' '+scroll());
+  assert($('placeholders').value==='reference','Remember placeholder mode');
+  category('Blocks');
+  assert(scroll()===720&&$('placeholders').value==='blank','Remember blocks');
+  return;
+ }
+ assert(pack.name==='First'&&tab==='Blocks'&&card().classList.contains('placeholder'),'Blank pack');
+ $('viewport').scrollTop=720;
+ category('Items');
+ slots('hide');
+ assert(items.length===0,'Hide missing textures');
+ slots('reference');
+ assert(card().querySelector('.reference')&&items.every(t=>!t.included),'Reference tiles');
+ const dataTransfer=new DataTransfer();
+ const blob=await (await fetch(url(items[0],'reference'))).blob();
+ dataTransfer.items.add(new File([blob],'unrelated.png',{type:'image/png'}));
+ const drag=kind=>card().dispatchEvent(new DragEvent(kind,{bubbles:true,cancelable:true,dataTransfer}));
+ drag('dragover');
+ assert(card().classList.contains('dropTarget'),'Highlight drop');
+ drag('drop');
+ await until(()=>$('resizePng')&&modal.open,'Ask for size');
+ assert(!items[0].included&&!$('acceptPng'),'No premature write');
+ $('resizePng').click();
+ await until(()=>!busy&&items[0].included,'Include and refresh');
+ drag('drop');
+ await until(()=>modal.open&&$('acceptPng'),'Require overwrite');
+ $('acceptPng').click();
+ $('cancelPng').click();
+ assert(!modal.open,'Cancel resize after confirming overwrite');
+ card().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+ assert(modal.open&&$('pickPng'),'Right click replacement');
+ modal.close();
+ $('viewport').scrollTop=410;
+ category('Blocks');
+ assert(scroll()===720,'Restore blocks on category switch');
+ category('Items');
+ category('Mods');
+ const source=value=>{$('sourceFilter').value=value;$('sourceFilter').onchange()};
+ assert(items.length===3,'Three mod sources');
+ source('Unknown');
+ assert(items.length===1&&items[0].missingSource,'Unresolved sources');
+ source('Shared');
+ assert(items.length===1&&items[0]===lib.get('assets/minecraft/textures/block/stone.png'),'Shared vanilla identity');
+ assert($('info').textContent.includes('Mixed'),'Mixed model');
+ source('Mod-specific');
+ assert(items.length===1&&items[0].canMod,'Mod placeholder');
+ drag('drop');
+ await until(()=>modal.open&&$('keepSize'),'Mod PNG resolution');
+ $('keepSize').click();
+ await until(()=>!busy&&items[0].included,'Mod-specific override');
+ category('Items');
+ const first=pack.id;
+ await openPack();
+ $('recent1').click();
+ await until(()=>pack.name==='Second','Recent pack');
+ category('Items');
+ assert($('placeholders').value==='blank'&&items.every(t=>!t.included),'Independent second pack');
+ await projectAction(first);
+ assert(tab==='Items'&&scroll()===410&&$('placeholders').value==='reference','Restore first project view');
+ await wizard('new');
+ assert($('choices').children.length===4&&!$('target').value,'New pack choices and required resolution');
+ $('choices').querySelector('[data-kind="convert"]').click();
+ assert($('versionTitle').innerText.includes('Target'),'Conversion version');
+ modal.close();
+ await $('project').onclick();
+ $('renamePack').click();
+ $('newName').value='Renamed';
+ await $('renameNow').onclick();
+ assert(pack.name==='Renamed'&&scroll()===410,'Rename with progress');
+})().then(()=>window.ipc.postMessage('ok'),error=>window.ipc.postMessage(String(error)+' '+error.stack));

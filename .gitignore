@@ -7,3 +7,4 @@ TestOutput/
 target/
 build.log
 *.log
+Packsmith*.bak

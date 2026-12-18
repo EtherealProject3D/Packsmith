@@ -697,7 +697,7 @@ async function checkUpdates(){
   const r=await rpc('checkUpdates');
   modal.oncancel=null;
   const versions='<div class="data">Installed<strong>v'+esc(r.current)+'</strong></div>'+
-   '<div class="data">Latest on GitHub<strong>v'+esc(r.latest)+'</strong></div>';
+   (r.latest?'<div class="data">Latest on GitHub<strong>v'+esc(r.latest)+'</strong></div>':'<p>No full release has been published yet.</p>');
   if(!r.available){
    dialog('Packsmith is up to date','<p>No newer release is available for this installation.</p>'+versions+
     '<div class="row actions">'+btn('dismissUpdate','Done','primary','check')+'</div>');

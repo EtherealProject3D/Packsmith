@@ -114,7 +114,7 @@ fn fetch(asset: Option<&Offer>) -> Result<Vec<u8>> {
 }
 
 fn latest(releases: &Value, current: &Version) -> Result<(Value, Option<Offer>)> {
-    let (version, release) = releases
+    let Some((version, release)) = releases
         .as_array()
         .context("Invalid release list.")?
         .iter()
@@ -122,14 +122,20 @@ fn latest(releases: &Value, current: &Version) -> Result<(Value, Option<Offer>)>
         .filter_map(|r| {
             let tag = r["tag_name"].as_str()?;
             let v = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
-            // Alpha installations follow prereleases as well as stable releases.
+            // Only legacy prerelease installations follow prereleases automatically.
             if current.pre.is_empty() && (!v.pre.is_empty() || r["prerelease"] == true) {
                 return None;
             }
             Some((v, r))
         })
         .max_by(|(a, _), (b, _)| a.cmp_precedence(b))
-        .context("No published Packsmith releases were found for this channel.")?;
+    else {
+        // The repository can contain only development builds before the first milestone.
+        return Ok((
+            json!({"current":current.to_string(),"latest":null,"available":false}),
+            None,
+        ));
+    };
     let available = version.cmp_precedence(current).is_gt();
     let mut info = json!({"current":current.to_string(),"latest":version.to_string(),
         "available":available, "notes":release["body"].as_str().unwrap_or("")});
@@ -260,6 +266,10 @@ mod tests {
 
     #[test]
     fn versions_and_channels() -> Result<()> {
+        let mut dev = release("v0.3.2");
+        dev["prerelease"] = json!(true);
+        let (info, offer) = latest(&json!([dev]), &Version::parse("0.3.1")?)?;
+        assert!(offer.is_none() && info["latest"].is_null() && info["available"] == false);
         let list = json!([release("v0.9.0"),release("v0.10.0-alpha.10"),release("v0.10.0-alpha.2"),
             {"tag_name":"v1.0.0","draft":true},release("experimental")]);
         let (info, offer) = latest(&list, &Version::parse("0.9.0-alpha")?)?;

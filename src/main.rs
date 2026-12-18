@@ -493,7 +493,11 @@ impl App {
         let icon = Icon::from_rgba(img.clone().into_raw(), img.width(), img.height())?;
         let window = event.create_window(
             Window::default_attributes()
-                .with_title("Packsmith  ·  Resource Pack Studio")
+                .with_title(concat!(
+                    "Packsmith ",
+                    env!("CARGO_PKG_VERSION"),
+                    " · Resource Pack Studio"
+                ))
                 .with_theme(Some(Theme::Dark))
                 .with_inner_size(LogicalSize::new(1420, 900))
                 .with_min_inner_size(LogicalSize::new(920, 620))

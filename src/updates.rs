@@ -113,7 +113,11 @@ fn fetch(asset: Option<&Offer>) -> Result<Vec<u8>> {
         .context("The GitHub download was incomplete or larger than expected.")
 }
 
-fn latest(releases: &Value, current: &Version) -> Result<(Value, Option<Offer>)> {
+fn latest(
+    releases: &Value,
+    current: &Version,
+    development: bool,
+) -> Result<(Value, Option<Offer>)> {
     let Some((version, release)) = releases
         .as_array()
         .context("Invalid release list.")?
@@ -122,8 +126,7 @@ fn latest(releases: &Value, current: &Version) -> Result<(Value, Option<Offer>)>
         .filter_map(|r| {
             let tag = r["tag_name"].as_str()?;
             let v = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
-            // Only legacy prerelease installations follow prereleases automatically.
-            if current.pre.is_empty() && (!v.pre.is_empty() || r["prerelease"] == true) {
+            if !development && (!v.pre.is_empty() || r["prerelease"] == true) {
                 return None;
             }
             Some((v, r))
@@ -138,7 +141,7 @@ fn latest(releases: &Value, current: &Version) -> Result<(Value, Option<Offer>)>
     };
     let available = version.cmp_precedence(current).is_gt();
     let mut info = json!({"current":current.to_string(),"latest":version.to_string(),
-        "available":available, "notes":release["body"].as_str().unwrap_or("")});
+        "development":release["prerelease"]==true || !version.pre.is_empty(), "available":available, "notes":release["body"].as_str().unwrap_or("")});
     if !available {
         return Ok((info, None));
     }
@@ -176,10 +179,11 @@ fn latest(releases: &Value, current: &Version) -> Result<(Value, Option<Offer>)>
     ))
 }
 
-pub fn check() -> Result<(Value, Option<Offer>)> {
+pub fn check(development: bool) -> Result<(Value, Option<Offer>)> {
     latest(
         &serde_json::from_slice(&fetch(None)?)?,
         &Version::parse(CURRENT)?,
+        development,
     )
 }
 
@@ -268,21 +272,51 @@ mod tests {
     fn versions_and_channels() -> Result<()> {
         let mut dev = release("v0.3.2");
         dev["prerelease"] = json!(true);
-        let (info, offer) = latest(&json!([dev]), &Version::parse("0.3.1")?)?;
+        let (info, offer) = latest(&json!([dev]), &Version::parse("0.3.1")?, false)?;
         assert!(offer.is_none() && info["latest"].is_null() && info["available"] == false);
+        let dev_only = json!([dev]);
+        let (info, offer) = latest(&dev_only, &Version::parse("0.3.1")?, true)?;
+        assert_eq!(info["development"], true);
+        assert!(offer.is_some());
+        assert!(
+            latest(&dev_only, &Version::parse("0.3.2")?, true)?
+                .1
+                .is_none()
+        );
+        assert!(
+            latest(&dev_only, &Version::parse("0.4.0")?, true)?
+                .1
+                .is_none()
+        );
+        for opt_in in [false, true] {
+            let (info, _) = latest(
+                &json!([dev, release("v0.4.0")]),
+                &Version::parse("0.3.1")?,
+                opt_in,
+            )?;
+            assert_eq!(info["latest"], "0.4.0");
+        }
         let list = json!([release("v0.9.0"),release("v0.10.0-alpha.10"),release("v0.10.0-alpha.2"),
             {"tag_name":"v1.0.0","draft":true},release("experimental")]);
-        let (info, offer) = latest(&list, &Version::parse("0.9.0-alpha")?)?;
+        let (info, offer) = latest(&list, &Version::parse("0.9.0-alpha")?, true)?;
         assert_eq!(info["latest"], "0.10.0-alpha.10");
         assert!(offer.unwrap().download("0.10.0-alpha.2").is_err());
-        let (info, offer) = latest(&list, &Version::parse("0.9.0")?)?;
+        let (info, offer) = latest(&list, &Version::parse("0.9.0")?, false)?;
         assert_eq!(info["latest"], "0.9.0");
         assert!(offer.is_none());
-        assert!(latest(&list, &Version::parse("1.0.0-alpha")?)?.1.is_none());
         assert!(
-            latest(&json!([release("v1.0.0")]), &Version::parse("1.0.0-alpha")?)?
+            latest(&list, &Version::parse("1.0.0-alpha")?, true)?
                 .1
-                .is_some()
+                .is_none()
+        );
+        assert!(
+            latest(
+                &json!([release("v1.0.0")]),
+                &Version::parse("1.0.0-alpha")?,
+                true
+            )?
+            .1
+            .is_some()
         );
         Ok(())
     }
@@ -292,7 +326,7 @@ mod tests {
         let tmp = tempdir()?;
         let version = Version::parse("0.1.0-alpha")?;
         let mut releases = json!([release("v0.2.0-alpha")]);
-        let offer = latest(&releases, &version)?.1.unwrap();
+        let offer = latest(&releases, &version, true)?.1.unwrap();
         assert!(offer.stage(b"MZtes", tmp.path()).is_err());
         assert!(offer.stage(b"MZtEst", tmp.path()).is_err());
         assert_eq!(fs::read_dir(tmp.path())?.count(), 0);
@@ -304,7 +338,7 @@ mod tests {
         ] {
             let old = releases[0]["assets"][0][key].take();
             releases[0]["assets"][0][key] = bad;
-            assert!(latest(&releases, &version).is_err());
+            assert!(latest(&releases, &version, true).is_err());
             releases[0]["assets"][0][key] = old;
         }
         let path = tmp.path().join("Packsmith.exe");
@@ -369,7 +403,14 @@ mod tests {
             return Ok(());
         }
         let releases = serde_json::from_slice(&fetch(None)?)?;
-        let (info, offer) = latest(&releases, &Version::parse("0.0.0-alpha")?)?;
+        let current = env::var("PACKSMITH_TEST_FROM").unwrap_or_else(|_| "0.0.0-alpha".into());
+        let current = Version::parse(&current)?;
+        let (info, offer) = latest(&releases, &current, true)?;
+        if let Ok(expected) = env::var("PACKSMITH_TEST_EXPECT") {
+            assert_eq!(info["latest"], expected);
+            assert!(info["development"] == true);
+            assert!(latest(&releases, &current, false)?.1.is_none());
+        }
         let offer = offer.context("No published release")?;
         let tmp = tempdir()?;
         let staged = offer.stage(&fetch(Some(&offer))?, tmp.path())?;

@@ -778,6 +778,15 @@ function dialog(title,content){
 }
 async function checkUpdates(){
  if(busy)return;
+ const development=localStorage.getItem('packsmith.developmentUpdates')==='true';
+ const preference='<label class="updatePreference"><input id="developmentUpdates" type="checkbox" '+(development?'checked':'')+'>Receive development updates</label>'+
+  '<p class="sub">Include GitHub prereleases alongside full releases. Changing this setting checks again.</p>';
+ function bindPreference(){
+  $('developmentUpdates').onchange=e=>{
+   localStorage.setItem('packsmith.developmentUpdates',String(e.target.checked));
+   checkUpdates();
+  };
+ }
  const pending=(message)=>{
   dialog('Packsmith updates','<div class="checking" role="status"><div class="spinner"></div>'+message+'</div>');
   $('close').disabled=true;
@@ -785,21 +794,21 @@ async function checkUpdates(){
  };
  const failed=e=>{
   modal.oncancel=null;
-  dialog('Update unavailable','<p>'+esc(e.message)+'</p><div class="row actions">'+btn('dismissUpdate','Close')+btn('retryUpdate','Check again','primary','update')+'</div>');
+  dialog('Update unavailable','<p>'+esc(e.message)+'</p>'+preference+'<div class="row actions">'+btn('dismissUpdate','Close')+btn('retryUpdate','Check again','primary','update')+'</div>');
   $('dismissUpdate').onclick=()=>modal.close();
-  $('retryUpdate').onclick=checkUpdates;
+  bindPreference();$('retryUpdate').onclick=checkUpdates;
  };
  pending('Checking GitHub for releases…');
  try{
-  const r=await rpc('checkUpdates');
+  const r=await rpc('checkUpdates',{development});
   modal.oncancel=null;
   const versions='<div class="data">Installed<strong>v'+esc(r.current)+'</strong></div>'+
-   (r.latest?'<div class="data">Latest on GitHub<strong>v'+esc(r.latest)+'</strong></div>':'<p>No full release has been published yet.</p>');
+   (r.latest?'<div class="data">Latest on GitHub<strong>v'+esc(r.latest)+'</strong></div>':'<p>No matching release has been published yet.</p>')+preference;
   if(!r.available){
    dialog('Packsmith is up to date','<p>No newer release is available for this installation.</p>'+versions+
     '<div class="row actions">'+btn('dismissUpdate','Done','primary','check')+'</div>');
   }else{
-   dialog('Packsmith update available','<p>From EtherealProject3D/Packsmith on GitHub · '+(r.size/1048576).toFixed(1)+' MB</p>'+versions+
+   dialog(r.development?'Development update available':'Packsmith update available','<p>From EtherealProject3D/Packsmith on GitHub · '+(r.size/1048576).toFixed(1)+' MB</p>'+versions+
     (r.notes?'<h3>Release notes</h3><div class="releaseNotes">'+esc(r.notes)+'</div>':'')+
     '<p>Packsmith will verify the download, keep a backup of this version and restart. Only the most recent project will reopen. Your pack files and settings stay in place.</p>'+
     '<div class="row actions">'+btn('dismissUpdate','Later')+btn('installUpdate','Update and restart','primary','import')+'</div>');
@@ -808,7 +817,7 @@ async function checkUpdates(){
     try{await rpc('installUpdate',{version:r.latest})}catch(e){failed(e)}
    };
   }
-  $('dismissUpdate').onclick=()=>modal.close();
+  bindPreference();$('dismissUpdate').onclick=()=>modal.close();
  }catch(e){failed(e)}
 }
 $('checkUpdates').onclick=checkUpdates;

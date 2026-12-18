@@ -194,7 +194,7 @@ impl Studio {
             }
             "checkUpdates" => {
                 self.update = None;
-                let (info, offer) = updates::check()?;
+                let (info, offer) = updates::check(v["development"] == true)?;
                 self.update = offer;
                 return Ok(info);
             }

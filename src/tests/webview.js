@@ -13,6 +13,20 @@
  const slots=value=>{$('placeholders').value=value;$('placeholders').onchange()};
  const card=()=>document.querySelector('#grid .card');
  await until(()=>pack&&!busy,'Loading pack');
+ if(testPhase<=1){
+  const originalRpc=rpc;
+  rpc=async(op,body)=>op==='checkUpdates'?{current:'0.3.2',latest:body.development?'0.3.3':null,development:body.development,available:body.development,size:5000000}:originalRpc(op,body);
+  await checkUpdates();
+  assert($('developmentUpdates').checked===(testPhase===1),'Development updates default off and persist');
+  if(testPhase===0){
+   assert(!$('installUpdate'),'No development update before opt-in');
+   $('developmentUpdates').click();
+   await until(()=>$('installUpdate'),'Offer after opting in');
+  }
+  assert($('installUpdate')&&modal.innerText.includes('Development update'),'Label development release');
+  $('dismissUpdate').click();
+  rpc=originalRpc;
+ }
  if(testPhase>=2){
   category('Blocks');
   const rect=id=>$(id).getBoundingClientRect();

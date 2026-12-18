@@ -302,3 +302,6 @@ dialog button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .modCard img,.modCard .cut{flex:none}
 .modCard .cut{line-height:17px}
 .modCard.placeholder .slot{flex:none}
+dialog .updatePreference{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line);padding-top:16px;margin-bottom:4px;cursor:pointer}
+.updatePreference input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+.updatePreference+.sub{margin:0 0 12px 25px;color:var(--muted);font-size:12px}

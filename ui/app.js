@@ -80,7 +80,7 @@ function rememberView(){
  if(!pack)return;
  const entry=workspaces.get(pack.id);if(!entry)return;
  entry.view={tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor,
-  query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex,placeholders:$('placeholders').checked,
+  query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex,
   active:active?.k,selected:[...selection].map(t=>t.k),scroll:$('viewport').scrollTop,
   side:document.querySelector('aside').scrollTop,prep:$('method')?.value,res:$('res')?.value};
 }
@@ -133,14 +133,12 @@ function load(p){
  if(view){
   ({tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor}=view);
   $('search').value=view.query;$('filter').value=view.status;$('sort').selectedIndex=view.sort;
-  $('placeholders').checked=view.placeholders;
   active=lib.get(view.active);selection=new Set(view.selected.map(k=>lib.get(k)).filter(Boolean));
   selectedTab(false);
   $('viewport').scrollTop=view.scroll;draw(true);
   document.querySelector('aside').scrollTop=view.side;
   if($('method')&&view.prep){$('method').value=method=view.prep;$('res').value=view.res;target=+view.res}
  }else{
-  $('placeholders').checked=true;
   tab='Blocks';mode='2D';tile=3;rotX=-23;rotY=-35;cardSize=146;clearFilters();
   document.querySelector('aside').scrollTop=0;
  }
@@ -159,7 +157,13 @@ function updateFooter(){
  $('saved').textContent=pack.archive?'ZIP working copy':pack.live?'Live folder':'Local project';
  $('saved').title=pack.archive||pack.folder;
 }
+function preferenceKey(){return 'packsmith.slots.'+pack.id+'|'+tab}
+function setSlots(value){
+ $('placeholders').value=value;
+ localStorage.setItem(preferenceKey(),value);
+}
 function selectedTab(reset=true){
+ $('placeholders').value=localStorage.getItem(preferenceKey())||'blank';
  $('packTools').hidden=false;
  $('tabs').innerHTML=Object.entries(tabs).map(([k,i])=>'<button class="'+(tab===k?'active':'')+'" data-tab="'+k+'">'+icon(i)+k+'</button>').join('');
  $('category').textContent=tab==='All'?'All textures':tab;
@@ -170,7 +174,7 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.tab
 for(const el of [$('tabs'),$('groups')])el.onwheel=e=>{if(el.scrollWidth>el.clientWidth){e.preventDefault();el.scrollLeft+=e.deltaY}};
 const options=(a,current)=>a.map(x=>'<option '+(x===current?'selected':'')+'>'+esc(x)+'</option>').join('');
 function showSlots(){
- return ['unused','pruned'].includes($('filter').value)||($('placeholders').checked);
+ return ['unused','pruned'].includes($('filter').value)||$('placeholders').value!=='hide';
 }
 function matchesStatus(t,f){
  if(f==='unused')return !t.included;
@@ -214,10 +218,11 @@ function filter(reset){
 $('groups').onclick=e=>{if(e.target.tagName==='BUTTON'){group=e.target.textContent;filter(true)}};
 $('search').oninput=$('sort').onchange=()=>filter(true);
 $('filter').onchange=()=>{
- if(['unused','pruned'].includes($('filter').value))$('placeholders').checked=true;
+ if(['unused','pruned'].includes($('filter').value)&&$('placeholders').value==='hide')setSlots('blank');
  filter(true);
 };
 $('placeholders').onchange=()=>{
+ setSlots($('placeholders').value);
  if(['unused','pruned'].includes($('filter').value))$('filter').value='';
  filter(true);
 };
@@ -242,14 +247,15 @@ function draw(force=false){
  let html='';const slots=showSlots();
  for(let i=start;i<end;i++){
   const t=items[i],slot=slots&&!t.included;
-  const state=slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
+  const reference=slot&&$('placeholders').value==='reference'&&(t.canVanilla||t.canMod);
+  const state=reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
   html+='<div data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
-  (slot?placeholder(t):'<img draggable="false" src="'+esc(url(t,'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
+  (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
   '<button class="star '+(t.fav?'on':'')+'" title="Toggle favorite">'+icon('star')+'</button>'+
-  (state?'<span class="status '+(slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
+  (state?'<span class="status '+(reference?'reference':slot?'missing':t.done?'finished':t.modified?'changed':'')+'">'+state+'</span>':'')+'</div>';
  }
  grid.innerHTML=items.length?html:'<div class="empty"><h2>'+(tab==='Mods'&&!pack.mods?'No mods folder selected':'No matching textures')+'</h2><p>'+(tab==='Mods'&&!pack.mods?'Choose a mods folder when creating a project.':'Change the filter or show placeholders to add textures.')+'</p><button id="browseAll">Show all slots</button></div>';
- if($('browseAll'))$('browseAll').onclick=()=>{$('placeholders').checked=true;clearFilters()};
+ if($('browseAll'))$('browseAll').onclick=()=>{setSlots('blank');clearFilters()};
 }
 $('viewport').onscroll=draw;new ResizeObserver(()=>draw()).observe($('viewport'));
 function choose(i,ctrl,shift){
@@ -496,7 +502,7 @@ async function change(op,list=[...selection],openAfter=false){
   const result=await rpc(op,args);if(!result)return;
   for(const t of result.changes)Object.assign(lib.get(t.k),t);
   if(op==='prune'&&result.changes.length){
-   $('placeholders').checked=true;clearFilters(4);
+   setSlots('blank');clearFilters(4);
   }else{updateFooter();filter(false)}
   if(result.errors.length)throw Error(num(result.changes.length)+' updated, '+num(result.errors.length)+' skipped.\n'+result.errors.slice(0,5).join('\n'));
   if(openAfter)return rpc('openEditor',{key:args.keys[0]});

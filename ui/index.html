@@ -39,7 +39,11 @@
     <button class="square" id="size" title="Change thumbnail size"><i data-i="grid"></i></button>
   </div>
   <div id="packTools" hidden>
-    <label><input type="checkbox" id="placeholders"> Show placeholders</label>
+    <label>Placeholders<select id="placeholders" aria-label="Placeholder display">
+     <option value="hide">Hide placeholders</option>
+     <option value="blank">Blank placeholders</option>
+     <option value="reference">Vanilla placeholders</option>
+    </select></label>
     <span class="space"></span>
     <button id="restoreGroup" class="bare" hidden>Restore removed</button>
     <button id="prune"><i data-i="check"></i>Keep completed only…</button>

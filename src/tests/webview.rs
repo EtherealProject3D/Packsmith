@@ -24,6 +24,7 @@ fn webview_smoke() -> Result<()> {
         .map(|key| (key.as_str(), png.as_slice()))
         .collect();
     entries.push((STONE, &png));
+    entries.push(("assets/minecraft/textures/block/glass.png", &png));
     entries.push((
         "version.json",
         br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
@@ -56,7 +57,7 @@ fn webview_smoke() -> Result<()> {
             .with_inner_size(LogicalSize::new(1200, 780)),
     )?;
     let mut context = WebContext::new(Some(temp.path().join("profile")));
-    for phase in 0..2 {
+    for (phase, width) in [1200, 1200, 2044, 920, 1366].into_iter().enumerate() {
         let mut app = Studio::new(root.clone());
         app.versions = vec![inspect(&jar)?];
         app.mods = vec![mods.clone()];
@@ -87,7 +88,7 @@ fn webview_smoke() -> Result<()> {
             .with_initialization_script(on_error)
             .with_bounds(wry::Rect {
                 position: LogicalPosition::new(0, 0).into(),
-                size: LogicalSize::new(1200, 780).into(),
+                size: LogicalSize::new(width, if width > 1600 { 1100 } else { 780 }).into(),
             })
             .with_url("studio://localhost/")
             .build_as_child(&window)?;
@@ -95,6 +96,10 @@ fn webview_smoke() -> Result<()> {
         loop {
             ev.pump_events(Some(Duration::from_millis(20)), |_, _| {});
             if let Ok(result) = rx.try_recv() {
+                if let Some(message) = result.strip_prefix("layout ") {
+                    println!("{message}");
+                    continue;
+                }
                 assert_eq!(result, "ok", "WebView phase {phase}");
                 break;
             }

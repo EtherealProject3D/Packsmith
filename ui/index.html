@@ -8,8 +8,10 @@
 <header>
  <div class="logo"><svg viewBox="0 0 128 128"><path fill="#9AF9CB" d="M64 3 121 33 64 63 7 33Z"/><path fill="#48DBA1" d="M5 40 60 69V125L5 95Z"/><path fill="#20A780" d="M68 69 123 40V95L68 125Z"/><path fill="#111419" d="M5 56 60 85V96L5 67ZM68 85 123 56V67L68 96Z"/></svg>Packsmith</div>
  <span class="divider"></span>
- <button id="project" class="bare"><i data-i="folder"></i><span id="packName">Projects</span><i data-i="down"></i></button>
- <button id="settings" class="badge" title="Pack settings"></button>
+ <div id="workspaceBar">
+ <div id="projects" role="tablist" aria-label="Open projects"></div>
+ <button id="addTab" class="bare" title="Open a project in a new tab" aria-label="Open a project in a new tab"><i data-i="plus"></i></button>
+</div>
  <div class="space"></div>
  <button id="new" class="bare"><i data-i="plus"></i>New pack</button>
  <button id="openPack"><i data-i="folder"></i>Open pack</button>
@@ -17,41 +19,34 @@
  <button id="openLive" class="primary" hidden><i data-i="folder"></i>Pack folder</button>
  <button id="saveArchive" class="primary" hidden><i data-i="export"></i>Save ZIP</button>
 </header>
-<div id="workspaceBar">
- <div id="projects" role="tablist" aria-label="Open projects"></div>
- <button id="addTab" class="bare" title="Open a project in a new tab" aria-label="Open a project in a new tab"><i data-i="plus"></i></button>
-</div>
 <nav id="tabs"></nav>
 <section id="welcome" hidden>
  <h1>Choose a project</h1>
  <p>Open a pack folder or ZIP, convert an older pack or start a new project.</p>
  <button class="primary" id="welcomeOpen"><i data-i="folder"></i>Open pack</button>
+ <button class="bare" id="welcomeEditor">Default editor…</button>
 </section>
 <main>
  <section id="browser">
   <div class="bar">
     <h1 id="category">Blocks</h1><span id="count"></span>
+    <select id="placeholders" aria-label="Placeholder display">
+     <option value="hide">Hide placeholders</option>
+     <option value="blank">Blank placeholders</option>
+     <option value="reference">Vanilla placeholders</option>
+    </select>
+    <div class="row" id="modTools" hidden>
+   <select id="mod" aria-label="Mod"></select>
+   <select id="sourceFilter" aria-label="Texture source">
+    <option value="">All Sources</option><option>Shared</option><option>Mod-specific</option><option>Unknown</option>
+   </select>
+  </div>
     <div class="space"></div>
     <label id="finder"><i data-i="search"></i><input type="search" id="search" placeholder="Search textures" autocomplete="off"><kbd>/</kbd></label>
     <select id="filter" title="Filter by status"><option value="">All statuses</option><option value="included">In pack</option><option value="done">Completed</option><option value="unfinished">Unfinished in pack</option><option value="unused">Missing</option><option value="pruned">Removed by cleanup</option><option value="fav">Favorites</option><option value="modified">Modified</option><option value="imported">Imported</option><option value="rev">Prepared</option><option value="animated">Animated</option></select>
     <select id="sort" title="Sort textures"><option>Featured</option><option>A to Z</option><option>Z to A</option><option>Recent edits</option><option>Completed first</option><option>Unfinished first</option></select>
     <button class="square" id="size" title="Change thumbnail size"><i data-i="grid"></i></button>
-  </div>
-  <div id="packTools" hidden>
-    <label>Placeholders<select id="placeholders" aria-label="Placeholder display">
-     <option value="hide">Hide placeholders</option>
-     <option value="blank">Blank placeholders</option>
-     <option value="reference">Vanilla placeholders</option>
-    </select></label>
-    <span class="space"></span>
-    <button id="restoreGroup" class="bare" hidden>Restore removed</button>
-    <button id="prune"><i data-i="check"></i>Keep completed only…</button>
-  </div>
-  <div class="row" id="modTools" hidden>
-   <select id="mod" aria-label="Mod"></select>
-   <select id="sourceFilter" aria-label="Texture source">
-    <option value="">All Sources</option><option>Shared</option><option>Mod-specific</option><option>Unknown</option>
-   </select>
+    <button class="square" id="moreTools" aria-label="More texture actions" aria-haspopup="menu" title="More texture actions"><i data-i="more"></i></button>
   </div>
   <div class="chips" id="groups"></div>
   <div id="viewport" tabindex="0"><div id="grid"></div></div>
@@ -72,7 +67,7 @@
 <dialog id="modal"></dialog>
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status" hidden></div>
-<div id="busy"><div class="spinner"></div><span>Reading Minecraft textures…</span></div>
+<div id="busy" hidden><div class="spinner"></div><span>Reading Minecraft textures…</span></div>
 <script src="/categories.js"></script>
 <script src="/app.js"></script>
 </body></html>

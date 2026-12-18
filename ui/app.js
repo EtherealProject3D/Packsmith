@@ -108,15 +108,17 @@ function renderProjects(){
   '<div class="projectTab '+(pack?.id===id?'active':'')+'" data-idx="'+i+'">'+
   '<button role="tab" aria-selected="'+(pack?.id===id)+'" class="tabName" title="'+esc(p.folder)+'">'+
   icon('folder')+'<span class="cut">'+esc(p.name)+'</span><span class="tabRes">'+p.res+'×</span></button>'+
+  (pack?.id===id?'<button id="project" title="Pack settings and actions" aria-label="Pack settings and actions" aria-haspopup="menu">'+icon('down')+'</button>':'')+
   '<button class="closeTab" aria-label="Close '+esc(p.name)+'" title="Close tab">'+icon('x')+'</button></div>'
  ).join('');
+ if($('project'))$('project').onclick=projectMenu;
  $('projects').querySelector('.active')?.scrollIntoView({inline:'nearest',block:'nearest'});
 }
 function clearProject(){
  dismissMenu();$('toast').hidden=true;
  pack=null;active=null;items=[];lib.clear();selection.clear();modelCache.clear();previewId++;
  clearInterval(frameTimer);epoch++;document.body.classList.remove('expanded');document.body.classList.add('noProject');
- $('packName').textContent='Projects';$('welcome').hidden=false;$('grid').replaceChildren();$('art').replaceChildren();$('info').replaceChildren();
+ $('welcome').hidden=false;$('grid').replaceChildren();$('art').replaceChildren();$('info').replaceChildren();
  $('footerMsg').textContent='No open projects';$('saved').textContent='';renderProjects();
 }
 async function projectAction(id,close=false){
@@ -133,6 +135,7 @@ async function projectAction(id,close=false){
  });
 }
 $('projects').onclick=e=>{
+ if(e.target.closest('#project'))return;
  const row=e.target.closest('.projectTab');if(!row)return;
  projectAction([...workspaces.keys()][+row.dataset.idx],!!e.target.closest('.closeTab'));
 };
@@ -162,7 +165,6 @@ function load(p){
  pack.modNames=[...new Set(pack.modItems.flatMap(t=>t.users))].sort();
  modal.close();
  renderProjects();
- $('packName').textContent=p.name;$('settings').textContent='Java '+p.version.id+'   ·   '+p.resolution+'×';
  $('openLive').hidden=!p.live||!!p.archive;
  $('saveArchive').hidden=!p.archive;
  $('export').classList.toggle('primary',!p.live);
@@ -187,9 +189,6 @@ function clearFilters(sort=0){
 }
 function updateFooter(){
  const n=pack.items.filter(t=>t.included).length,c=pack.items.filter(t=>t.included&&t.done).length;
- const removed=pack.items.filter(t=>t.pruned).length;
- $('restoreGroup').hidden=!removed;$('restoreGroup').textContent='Restore removed ('+num(removed)+')';
- $('prune').disabled=n===c;
  $('footerMsg').textContent=num(pack.items.length)+' textures  ·  '+(pack.mods?pack.mods.split('\\').at(-2):'Vanilla')+'  ·  Java '+pack.version.id;
  $('progress').innerHTML=icon('layers')+num(n)+' in pack &nbsp; · &nbsp; '+num(c)+' completed';
  $('saved').textContent=pack.archive?'ZIP working copy':pack.live?'Live folder':'Local project';
@@ -202,7 +201,6 @@ function setSlots(value){
 }
 function selectedTab(reset=true){
  $('placeholders').value=localStorage.getItem(preferenceKey())||'blank';
- $('packTools').hidden=false;
  $('tabs').innerHTML=Object.entries(tabs).map(([k,i])=>'<button class="'+(tab===k?'active':'')+'" data-tab="'+k+'">'+icon(i)+k+'</button>').join('');
  $('category').textContent=tab==='All'?'All textures':tab;
  $('tabs').querySelector('.active').scrollIntoView({inline:'nearest',block:'nearest'});
@@ -1049,18 +1047,24 @@ $('saveArchive').onclick=()=>confirmAction('Update the original ZIP?',
    dialog('ZIP saved','<p>Updated '+num(r.count)+' textures.</p><h3>Original backup</h3><div class="path">'+esc(r.backup)+'</div>');
   });
  });
-$('new').onclick=()=>wizard('new');$('settings').onclick=()=>wizard(pack?'settings':'new');
+$('new').onclick=()=>wizard('new');
 $('openPack').onclick=openPack;
-$('project').onclick=async()=>{
- cat=await rpc('catalog');
- dialog('Projects','<div class="row">'+btn('newProject','New pack','','plus')+btn('openAnother','Open pack','','folder')+'</div>'+
- (pack?'<h3>'+esc(pack.name)+'</h3><div class="row">'+btn('prefs','Settings','','edit')+btn('show','Project folder','','folder')+'</div>':'')+
- (pack?.live?btn('renamePack','Rename Pack…','full','edit'):'')+
- (pack?btn('convertCurrent','Convert current pack…','full','layers')+(pack.converted?btn('showReport','Conversion report','full','check'):''):'')+
- btn('projectEditor','<span>Default editor &nbsp; · &nbsp; '+esc(cat.editor.label)+'</span>','full','edit'));
- $('newProject').onclick=$('new').onclick;
- $('openAnother').onclick=openPack;
- if(pack?.live)$('renamePack').onclick=()=>{
+async function defaultEditor(){
+ cat=await rpc('catalog');editorChoice();
+}
+$('welcomeEditor').onclick=defaultEditor;
+function projectMenu(){
+ const entries=[
+  ['prefs','Pack settings…','edit',()=>wizard('settings')],
+  ['show','Project folder','folder',()=>rpc('folder')],
+  ['projectEditor','Default editor…','image',defaultEditor]
+ ];
+ if(pack.live)entries.push(['renamePack','Rename Pack…','edit',renamePack]);
+ entries.push(null,['convertCurrent','Convert current pack…','layers',()=>wizard('current')]);
+ if(pack.converted)entries.push(['showReport','Conversion report','check',async()=>conversionReport(await rpc('conversionReport'))]);
+ popup($('project'),entries);
+}
+function renamePack(){
   const path=pack.archive||pack.folder;
   dialog('Rename Pack','<p>Rename the '+(pack.archive?'ZIP file':'folder')+' on disk. Your progress and settings stay with the pack.</p>'+
    '<div class="path">'+esc(path)+'</div><label>New name<input id="newName" maxlength="160" value="'+esc(pack.archive?shortPath(path).replace(/\.zip$/i,''):shortPath(path))+'"></label>'+
@@ -1073,15 +1077,16 @@ $('project').onclick=async()=>{
    finally{b.disabled=false}
   };
   $('newName').onkeydown=e=>{if(e.key==='Enter')$('renameNow').click()};
- };
- if(pack)$('convertCurrent').onclick=()=>wizard('current');
- if(pack?.converted)$('showReport').onclick=async()=>conversionReport(await rpc('conversionReport'));
- $('projectEditor').onclick=editorChoice;
- if(pack){$('prefs').onclick=$('settings').onclick;$('show').onclick=()=>rpc('folder')}
-
-};
+}
 $('progress').onclick=()=>{if(pack){saveCategory();tab='All';clearFilters();$('filter').value='included';filter(true)}};
-$('prune').onclick=()=>{
+$('moreTools').onclick=()=>{
+ const removed=pack.items.filter(t=>t.pruned).length;
+ popup($('moreTools'),[
+  ['prune','Keep completed only…','check',prune,!pack.items.some(t=>t.included&&!t.done)],
+  ['restoreGroup','Restore removed'+(removed?' ('+num(removed)+')':''),'update',restoreGroup,!removed]
+ ]);
+};
+function prune(){
  const included=pack.items.filter(t=>t.included);
  const pending=included.filter(t=>!t.done);
  if(!pending.length)return;
@@ -1101,7 +1106,7 @@ $('prune').onclick=()=>{
  $('cancel').onclick=()=>modal.close();
  $('confirm').onclick=()=>{modal.close();change('prune',pending)};
 };
-$('restoreGroup').onclick=()=>{
+function restoreGroup(){
  const list=pack.items.filter(t=>t.pruned);
  confirmAction('Restore '+num(list.length)+' textures?',
   'Bring back all textures removed by cleanup in “'+pack.name+'”, including any hidden by filters. Existing files will be kept.',

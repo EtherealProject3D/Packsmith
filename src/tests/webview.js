@@ -13,6 +13,25 @@
  const slots=value=>{$('placeholders').value=value;$('placeholders').onchange()};
  const card=()=>document.querySelector('#grid .card');
  await until(()=>pack&&!busy,'Loading pack');
+ if(testPhase>=2){
+  category('Blocks');
+  const rect=id=>$(id).getBoundingClientRect();
+  const fits=()=>{
+   const bar=document.querySelector('.bar');
+   assert(bar.scrollWidth<=bar.clientWidth+1&&rect('moreTools').right<=rect('browser').right,'Toolbar overflow '+tab+' '+innerWidth+' '+bar.scrollWidth+' '+bar.clientWidth);
+  };
+  assert(rect('project').width>0&&rect('project').right<=rect('projects').right+1,'Pack dropdown');
+  assert(rect('openLive').right<=innerWidth&&rect('openLive').width>0,'Pack actions');
+  assert(rect('tabs').width<=innerWidth+1&&rect('tabs').right<=innerWidth+1,'No horizontal page overflow '+rect('tabs').right+' on '+innerWidth);
+  const end=$('tabs').lastElementChild;
+  assert(end.getBoundingClientRect().left-end.previousSibling.getBoundingClientRect().right<40,'Mods next to Paintings');
+  assert(rect('tabs').top===document.querySelector('header').getBoundingClientRect().bottom,'One header row');
+  $('viewport').scrollTop=0;
+  assert(rect('groups').height>0&&rect('grid').top>140&&rect('grid').top<=196,'Compact grid position '+rect('grid').top);
+  window.ipc.postMessage('layout '+innerWidth+' CSS px, grid starts at '+rect('grid').top+' px');
+  fits();category('Armor & Gear');fits();category('World & Maps');fits();category('Mods');fits();
+  return;
+ }
  if(testPhase===1){
   assert(pack.name==='Renamed'&&tab==='Items'&&scroll()===410,'Remember item position on reopen '+pack.name+' '+tab+' '+scroll());
   assert($('placeholders').value==='reference','Remember placeholder mode');
@@ -97,7 +116,11 @@
  $('choices').querySelector('[data-kind="convert"]').click();
  assert($('versionTitle').innerText.includes('Target'),'Conversion version');
  modal.close();
- await $('project').onclick();
+ $('moreTools').click();
+ assert($('prune')&&$('restoreGroup')&&!modal.open,'Cleanup dropdown');
+ dismissMenu();
+ $('project').click();
+ assert(!menu.hidden&&!modal.open&&$('prefs')&&$('renamePack'),'Active tab actions');
  $('renamePack').click();
  $('newName').value='Renamed';
  await $('renameNow').onclick();

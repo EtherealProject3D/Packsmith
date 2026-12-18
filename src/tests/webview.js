@@ -61,11 +61,15 @@
  assert(!modal.open&&!menu.hidden&&$('addStock')&&!$('startBlank')&&$('pickPng')&&menu.children.length===2&&!items[0].included,'Plus menu without writes');
  document.body.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true}));
  assert(menu.hidden&&!items[0].included,'Outside click dismisses menu');
+ assert($('method').value==='source'&&$('method').selectedOptions[0].textContent==='Vanilla texture'&&$('scaling').value==='pixel'&&$('res').value==='32','Vanilla defaults in a blank pack');
+ assert(!$('loadVanilla')&&$('editorChoice'),'No duplicate load action and editor selector retained');
  $('method').value='blank';
  $('method').dispatchEvent(new Event('change'));
+ assert($('scaleRow').hidden,'Hide scaling for blank canvas');
  $('prepare').click();
  await until(()=>!busy&&items[0].included,'Blank canvas created');
  const firstBlock=items[0];
+ assert($('openEditor')&&$('folder')&&!$('method'),'Existing file opens without preparation');
  slots('hide');
  contextMenu();
  assert(!menu.hidden&&menu.getBoundingClientRect().right<=innerWidth&&menu.getBoundingClientRect().bottom<=innerHeight,'Clamp at corner '+JSON.stringify([menu.hidden,innerWidth,innerHeight,menu.getBoundingClientRect(),menu.style.cssText,getComputedStyle(menu).position]));
@@ -174,6 +178,23 @@
  await until(()=>pack.name==='Second','Recent pack');
  category('Items');
  assert($('placeholders').value==='blank'&&items.every(t=>!t.included),'Independent second pack');
+ const normalRpc=rpc,editorCalls=[];
+ rpc=async(op,body)=>{
+  if(op==='openEditor'){editorCalls.push(body.key);return}
+  return normalRpc(op,body);
+ };
+ choose(1,false,false);
+ const secondItem=active;
+ $('res').value='64';$('res').onchange();
+ $('scaling').value='smooth';$('scaling').onchange();
+ $('prepareOpen').click();
+ await until(()=>!busy&&editorCalls.length===1,'Prepare and request editor');
+ assert(editorCalls[0]===secondItem.k&&secondItem.included,'Open the prepared PNG');
+ await until(()=>$('dims').textContent==='64 × 64 px','Smooth output size');
+ const before=secondItem.rev;
+ $('openEditor').click();
+ assert(editorCalls.length===2&&editorCalls[1]===secondItem.k&&before===secondItem.rev,'Reopen without preparing');
+ rpc=normalRpc;
  await projectAction(first);
  assert(tab==='Items'&&scroll()===410&&$('placeholders').value==='reference','Restore first project view');
  await wizard('new');

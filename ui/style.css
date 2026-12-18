@@ -90,7 +90,6 @@ img,canvas,.face{image-rendering:pixelated}
 .loadSlot span{display:none;font-size:12px;white-space:normal;line-height:1.1}
 .loadSlot:hover,.loadSlot:focus-visible{color:var(--accent);background:#1b392ff2;box-shadow:0 0 0 1px var(--accent)}
 .loadSlot:hover span,.loadSlot:focus-visible span{display:block}
-.vanillaButton{background:var(--tint);border-color:#365a4d;color:var(--accent)}
 .status.missing{background:#30363d;color:#ccd4db}
 .cleanupNote{color:#f8ca83}
 .slotNote{font-size:13px;margin-bottom:12px;color:var(--accent)}
@@ -138,8 +137,9 @@ aside>.row:first-child button{margin-right:-7px}
 #info .row button{flex:1;padding:0 8px;font-size:13px}
 #info .full{margin:6px 0 10px}
 #info .row{gap:8px;margin-bottom:8px}
-#info .prepareRow{margin-top:9px}
-#info .prepareRow button{padding:0 4px;gap:5px;min-height:42px}
+#info label.data select{width:56%;max-width:185px}
+#info #prepareOpen{margin-top:12px}
+#info #prepareOpen,#info #prepare{justify-content:center}
 #info .full+.full{margin-top:0}
 .editorChoice{margin:2px 0 9px}
 #editorChoice{max-width:60%;min-height:30px;padding:0 5px;gap:5px;color:var(--accent)}

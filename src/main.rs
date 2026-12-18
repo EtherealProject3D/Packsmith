@@ -390,7 +390,7 @@ impl Studio {
             }
             "prepare" | "favorite" | "done" | "markDone" | "remove" | "prune" | "recover"
             | "undo" | "restore" | "resize" | "loadVanilla" | "loadMod" | "restoreSaved"
-            | "reinclude" | "undoRemove" | "blankCanvas" | "replaceOriginal" => {
+            | "prepareSource" | "reinclude" | "undoRemove" | "blankCanvas" | "replaceOriginal" => {
                 let mut changed = vec![];
                 let mut errors = vec![];
                 for k in v["keys"]

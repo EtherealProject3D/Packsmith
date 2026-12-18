@@ -668,7 +668,14 @@ impl Pack {
             modified: s.prepared == 0,
         }))
     }
-    fn load_source(&mut self, key: &str, from_mod: bool) -> Result<()> {
+    fn load_source(
+        &mut self,
+        key: &str,
+        from_mod: bool,
+        resolution: u32,
+        mode: &str,
+    ) -> Result<()> {
+        self.transfer_check(key)?;
         let a = &self.assets[key];
         if from_mod {
             ensure!(
@@ -686,13 +693,16 @@ impl Pack {
                 && !side.try_exists()?,
             "The texture or its metadata already exists. Refresh the pack before continuing."
         );
-        let resolution = self.p.resolution;
         ensure!(
             matches!(resolution, 16 | 32 | 64 | 128 | 256 | 512),
             "Choose a valid project resolution."
         );
         let factor = resolution / 16;
-        let data = crate::upscale::expand(&a.bytes, factor, &Default::default())?;
+        let data = match mode {
+            "pixel" => crate::upscale::expand(&a.bytes, factor, &Default::default())?,
+            "smooth" | "blank" => scale(&a.bytes, resolution, mode, a.base_width(key))?,
+            _ => bail!("Choose a preparation and scaling method."),
+        };
         let meta = a
             .jar_meta
             .as_deref()
@@ -718,7 +728,7 @@ impl Pack {
             s.before_source = saved;
         }
         s.loaded_scale = factor;
-        s.upscaled = factor > 1;
+        s.upscaled = mode == "pixel" && factor > 1;
         s.prepared = a.stamp;
         s.included = true;
         s.working = true;
@@ -815,7 +825,10 @@ impl Pack {
         let a = self.assets.get(k).context("Unknown texture")?;
         let file = self.work(k);
         match op {
-            "loadVanilla" | "loadMod" => return self.load_source(k, op == "loadMod"),
+            "loadVanilla" | "loadMod" => {
+                return self.load_source(k, op == "loadMod", self.p.resolution, "pixel");
+            }
+            "prepareSource" => return self.load_source(k, a.modded, res, mode),
             "blankCanvas" | "replaceOriginal" => return self.start_texture(k, op == "blankCanvas"),
             "restoreSaved" => return self.restore_saved(k),
             "reinclude" => {

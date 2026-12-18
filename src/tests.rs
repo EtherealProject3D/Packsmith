@@ -1417,3 +1417,53 @@ fn png_addition_preserves_saved_copies_and_orphan_metadata() -> Result<()> {
     assert_eq!(fs::read(side)?, meta);
     Ok(())
 }
+
+#[test]
+fn preview_preparation_uses_selected_scale_original_and_metadata() -> Result<()> {
+    let tmp = tempdir()?;
+    let jar = tmp.path().join("client.jar");
+    let side = format!("{STONE}.mcmeta");
+    let stock = sample(16, 32)?;
+    archive(
+        &jar,
+        &[
+            (
+                "version.json",
+                br#"{"id":"26.3","pack_version":{"resource_major":97,"resource_minor":1}}"#,
+            ),
+            (STONE, &stock),
+            (&side, br#"{"animation":{"height":16,"width":16}}"#),
+        ],
+    )?;
+    let mut studio = Studio::new(tmp.path().join("Private"));
+    studio.versions = vec![inspect(&jar)?];
+    studio.location = Some(tmp.path().join("live"));
+    studio.call(
+        json!({"op":"create","kind":"blank","version":0,"res":32,"name":"preview","custom":true}),
+    )?;
+    let pack = studio.pack.as_mut().unwrap();
+    for mode in ["blank", "smooth", "pixel"] {
+        pack.change(STONE, "prepareSource", mode, 64, None)?;
+        let actual = decode(&fs::read(pack.work(STONE))?)?;
+        assert_eq!(actual.dimensions(), (64, 128));
+        let expected = decode(&scale(&stock, 64, mode, 16)?)?;
+        assert_eq!(actual.to_rgba8(), expected.to_rgba8());
+        let meta: V = serde_json::from_slice(&fs::read(pack.work(&side))?)?;
+        assert_eq!(meta["animation"]["height"], 64);
+        assert_eq!(
+            pack.preview_scale(STONE),
+            if mode == "pixel" { 4 } else { 1 }
+        );
+        assert!(
+            pack.change(STONE, "prepareSource", "pixel", 32, None)
+                .is_err()
+        );
+        pack.change(STONE, "remove", "", 16, None)?;
+    }
+    pack.change(STONE, "reinclude", "", 16, None)?;
+    assert_eq!(
+        decode(&fs::read(pack.work(STONE))?)?.dimensions(),
+        (64, 128)
+    );
+    Ok(())
+}

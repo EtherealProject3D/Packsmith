@@ -101,7 +101,7 @@ function rememberView(){
  entry.view={source:$('sourceFilter').value,tab,group,mod,mode,tile,zoom,compare,rotX,rotY,cardSize,anchor,
   query:$('search').value,status:$('filter').value,sort:$('sort').selectedIndex,
   strip:$('groups').scrollLeft,active:active?.k,selected:[...selection].map(t=>t.k),scroll:$('viewport').scrollTop,
-  side:document.querySelector('aside').scrollTop,prep:$('method')?.value,res:$('res')?.value};
+  side:document.querySelector('aside').scrollTop,prep:$('method')?.value,scaling:$('scaling')?.value,res:$('res')?.value};
 }
 function renderProjects(){
  $('projects').innerHTML=[...workspaces].map(([id,p],i)=>
@@ -177,7 +177,10 @@ function load(p){
   selectedTab(false);
   $('groups').scrollLeft=view.strip;$('viewport').scrollTop=view.scroll;draw(true);saveCategory();
   document.querySelector('aside').scrollTop=view.side;
-  if($('method')&&view.prep){$('method').value=method=view.prep;$('res').value=view.res;target=+view.res}
+  if($('method')&&view.prep){
+   $('method').value=view.prep;$('res').value=view.res;$('scaling').value=view.scaling||'pixel';
+   $('method').onchange();
+  }
  }else{
   mode='2D';tile=3;rotX=-23;rotY=-35;restoreCategory(localStorage.getItem(browseKey()));
   document.querySelector('aside').scrollTop=0;
@@ -290,7 +293,6 @@ $('placeholders').onchange=()=>{
 $('size').onclick=()=>{cardSize=cardSize===146?178:cardSize===178?110:146;draw(true);saveCategory()};
 const url=(t,kind='img')=>'/'+(stock(t)?'reference':kind)+'?'+encodeURIComponent(t.k)+'&'+epoch+'-'+t.rev+'&'+encodeURIComponent(pack.id);
 let cols=5,rowHeight=160,drawKey='';
-function sourceLabel(t){return stock(t)?'Add to pack':t.canVanilla?'Load vanilla':'Load mod texture'}
 function sourceAction(t){return t.canVanilla?'loadVanilla':'loadMod'}
 function placeholder(t){
  if(!t.canVanilla&&!t.canMod)return '<div class="slot">'+icon('image')+'</div>';
@@ -532,21 +534,24 @@ function preview(){
  }
  const pending=[...selection].filter(x=>x.included&&!x.done);
  const prepare=[...selection].filter(x=>!x.included||!x.rev);
- const needsSettings=multi?prepare.some(x=>!x.rev&&!x.pruned&&!x.excluded):!t.rev&&!t.excluded&&!t.pruned;
- const saved=t.excluded||t.pruned;
- target=pack.resolution;method=pack.blank?'blank':t.imported?'original':'pixel';
+ const saved=t.canReinclude;
+ const fromSource=!t.included&&(t.canVanilla||t.canMod);
+ const needsSettings=multi?prepare.some(x=>!x.rev&&!x.canReinclude):fromSource||(!t.rev&&!saved);
+ const originalLabel=multi?'Original textures':t.canMod?'Mod texture':t.canVanilla?'Vanilla texture':'Original texture';
+ target=pack.resolution;method='pixel';
  $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
  (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':t.ns+'/textures/'+t.path)+'</div>'+
  (!multi?modelDetails(t):'')+
  (!multi&&!t.included?'<div class="slotNote">'+(stock(t)?'Original artwork · not in pack':saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
- (!multi&&(t.canVanilla||t.canMod)?btn(sourceAction(t),sourceLabel(t)+' · '+pack.resolution+'×','full vanillaButton','plus'):'')+
  '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
- (needsSettings?'<div class="data"><span>Resolution</span><select id="res">'+resolution(target)+'</select></div>'+
- '<div class="data"><span>Preparation</span><select id="method"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option><option value="blank">Blank canvas</option><option value="original">Original size</option></select></div><div id="output" class="sub"></div>':'')+
+ (needsSettings?'<label class="data">Preparation<select id="method"><option value="source">'+originalLabel+'</option><option value="blank">Blank canvas</option></select></label>'+
+ '<label class="data">Resolution<select id="res">'+resolution(target)+'</select></label>'+
+ '<label class="data" id="scaleRow">Scaling method<select id="scaling"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option></select></label>'+
+ '<div id="output" class="sub"></div>':'')+
  (multi?(pending.length?btn('markDone','Mark '+num(pending.length)+' done','primary full','check'):'')+
   (prepare.length?btn('prepare',(needsSettings?'Prepare ':'Reinclude ')+num(prepare.length)+' PNGs',pending.length?'full':'primary full','plus'):''):
-  (saved?'':t.rev?btn('openEditor','Open PNG in editor','primary full','edit')+btn('folder','Show PNG in folder','full','folder'):
-   '<div class="row prepareRow">'+btn('prepare','Prepare PNG','primary','plus')+btn('prepareOpen','Prepare &amp; open','','edit')+'</div>')+
+  (t.included&&t.rev?btn('openEditor','Open in Editor','primary full','edit')+btn('folder','Show PNG in Folder','full','folder'):
+   needsSettings?btn('prepareOpen','Prepare &amp; Open in Editor','primary full','edit')+btn('prepare','Prepare PNG','full','plus'):'')+
   '<div class="data editorChoice"><span>Default editor</span>'+btn('editorChoice','<span class="cut">'+esc(cat.editor.label)+'</span>'+icon('down'),'bare')+'</div>')+
  '<div class="row">'+(multi?btn('folder','Project folder','','folder'):btn('replace','Replace with PNG…','','import'))+
  (t.included&&!multi?btn('done',t.done?'Reopen':'Mark done','','check'):btn('favorite',t.fav?'Unfavorite':'Favorite','','star'))+'</div>'+
@@ -554,28 +559,33 @@ function preview(){
  ([...selection].some(x=>x.included)?btn('remove','Remove','bare'):'')+
  '</div>'+
  (!multi&&t.beforeSource?btn('restoreSaved','Restore saved PNG','full','image'):'')+
- '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'Right-click the tile to bring back your saved PNG.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):pack.blank?'The preview shows the source for reference. Blank canvas creates a transparent PNG at your chosen scale.':'Prepare a working copy for your editor. The source stays untouched.')+'</p>';
- if($('method')){
-  $('method').value=method;
-  $('method').onchange=e=>{method=e.target.value;output()};
-  $('res').onchange=e=>{target=+e.target.value;if(method==='original'){$('method').value=method='pixel'}output()};
- }
+ '<p>'+(multi?'Mark done applies only to unfinished textures already in the pack.':saved?'Right-click the tile to bring back your saved PNG.':t.rev?(pack.archive?'Save your PNG here, then use Save ZIP to update the archive.':pack.live?'This file is in your game pack. Save edits over this PNG and reload resources in Minecraft.':'Export your edits over this working PNG. The preview refreshes automatically.'):'Choose the original artwork or a transparent blank canvas. Preparing a PNG adds it to this pack.')+'</p>';
  dimensions=null;
+ if($('method')){
+  const configure=()=>{
+   const blank=$('method').value==='blank';
+   $('scaleRow').hidden=blank;
+   method=blank?'blank':$('scaling').value;
+   target=+$('res').value;output();
+  };
+  $('method').onchange=$('scaling').onchange=$('res').onchange=configure;
+  configure();
+ }
  function output(){
   if(!dimensions||!$('output')||multi)return;
   const [w,h]=dimensions;const out=(t.base||w)*target/16;
-  $('output').textContent='Output  '+(method==='original'?w:out)+' × '+(method==='original'?h:Math.ceil(h*out/w))+' px';
+  $('output').textContent='Output  '+out+' × '+Math.ceil(h*out/w)+' px';
  }
  const img=new Image();img.draggable=false;
  img.onload=()=>{
   if(id!==previewId)return;
-  const factor=compare||stock(t)?1:t.scale||1;
+  const factor=compare||fromSource?1:t.scale||1;
   dimensions=[img.naturalWidth*factor,img.naturalHeight*factor];
   if(!multi)$('dims').textContent=dimensions.join(' × ')+' px';output();
   render(t,img,id);
  };
  img.onerror=()=>{if(id===previewId)$('art').textContent='PNG unavailable'};
- img.src=url(t,compare?'original':'img');
+ img.src=url(t,fromSource?'reference':compare?'original':'img');
 }
 function transform(){
  const el=$('art');el.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';
@@ -743,7 +753,7 @@ async function change(op,list=[...selection],openAfter=false){
   if(op==='restoreSaved')return toast('Saved PNG restored.');
   if(cleanup)return toast(num(result.changes.length)+(op==='prune'?' moved to saved copies.':' restored to the pack.'));
   if(op==='markDone')return toast(num(result.changes.length)+' marked complete.');
-  toast(({prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:'Original texture added to pack',reinclude:'Saved PNG restored',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
+  toast(({prepareSource:'PNG ready',prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:'Original texture added to pack',reinclude:'Saved PNG restored',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
  });
 }
 $('info').onclick=async e=>{
@@ -754,7 +764,10 @@ $('info').onclick=async e=>{
  if(op==='restoreSaved')return confirmAction('Restore saved PNG?','Replace the working PNG and its metadata with the saved copy. This discards changes made to this working PNG.',()=>change(op,[active]));
  if(op==='markDone')return change(op,[...selection].filter(t=>t.included&&!t.done));
  if(op==='remove')return change('remove',[...selection].filter(t=>t.included));
- if(op==='prepareOpen')return change('prepare',[active],true);
+ if((op==='prepareOpen'||op==='prepare')&&selection.size===1){
+  const fromSource=!active.included&&(active.canVanilla||active.canMod);
+  return change(fromSource?'prepareSource':'prepare',[active],op==='prepareOpen');
+ }
  if(op==='openEditor')return rpc('openEditor',{key:active.k});
  if(op==='folder')return rpc('folder',{key:selection.size===1?active.k:''});
  if(op==='resize'){

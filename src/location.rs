@@ -116,7 +116,7 @@ impl Studio {
     }
     pub fn recent_packs(&self) -> Vec<Value> {
         self.recent.iter().map(|d|{
-            if let Some(l)=record(d){json!({"name":l.name,"path":l.path,"available":l.path.exists()})}
+            if let Some(l)=record(d){json!({"modSource":l.mod_source,"name":l.name,"path":l.path,"available":l.path.exists()})}
             else{json!({"name":d.file_name().unwrap_or_default().to_string_lossy(),"path":d,"available":true})}
         }).collect()
     }

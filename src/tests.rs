@@ -1624,3 +1624,100 @@ fn drag_between_windows() -> Result<()> {
     assert_eq!(fs::read(a.pack.as_ref().unwrap().work(SIDE))?, meta);
     Ok(())
 }
+#[test]
+#[ignore = "Requires the Java development kit jar command"]
+fn mod_rebuild_picks_up_source_and_keeps_pack_independent() -> Result<()> {
+    let t = tempdir()?;
+    let mut app = Studio::new(t.path().join("Private"));
+    app.location = Some(t.path().join("live"));
+    app.versions = vec![client(t.path())?];
+    let a = blank_tab(&mut app, "Custom", 16)?;
+    let b = blank_tab(&mut app, "Second", 16)?;
+    let module = t.path().join("TestMod");
+    let root = module.join("src/main/resources");
+    let before = sample(16, 16)?;
+    let after = sample(32, 32)?;
+    atomic(&root.join(MOD), &before)?;
+    let r = app.open_mod(&module)?;
+    let id = r["id"].as_str().unwrap();
+    let override_a = app.mod_edit_path(MOD, &a)?;
+    let override_b = app.mod_edit_path(MOD, &b)?;
+    atomic(&override_b, &sample(8, 8)?)?;
+    app.inspect_png(id, MOD, after.clone())?;
+    app.call(json!({"op":"writePng","key":MOD,"mode":"keep","overwrite":true}))?;
+    let jar = t.path().join("mod.jar");
+    let built = std::process::Command::new("jar.exe")
+        .arg("--create")
+        .arg("--file")
+        .arg(&jar)
+        .arg("-C")
+        .arg(&root)
+        .arg(".")
+        .output()?;
+    ensure!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let mut archive = ZipArchive::new(fs::File::open(jar)?)?;
+    let mut bytes = vec![];
+    archive.by_name(MOD)?.read_to_end(&mut bytes)?;
+    assert_eq!(bytes, after);
+    assert_eq!(fs::read(override_a)?, before);
+    assert_eq!(fs::read(override_b)?, sample(8, 8)?);
+    Ok(())
+}
+#[test]
+fn separate_process_copy_and_lock() -> Result<()> {
+    const TOKEN: &str = "db394e8c4f5f412cad2216551046f4f7";
+    if let Some(root) = std::env::var_os("PACKSMITH_DISPOSABLE_WINDOW_TEST") {
+        let mut second = Studio::new(root.into());
+        let source = PathBuf::from(std::env::var_os("PACKSMITH_TEST_SOURCE").unwrap());
+        let target = PathBuf::from(std::env::var_os("PACKSMITH_TEST_TARGET").unwrap());
+        second.extra_window = true;
+        second.detached = Some(target.clone());
+        let init = second.call(json!({"op":"init"}))?;
+        assert_eq!(init["pack"]["id"], json!(target));
+        assert!(
+            second
+                .open(source)
+                .unwrap_err()
+                .to_string()
+                .contains("another Packsmith")
+        );
+        let plan = second.plan_drop(TOKEN, &target, "")?;
+        assert_eq!(plan[0]["key"], STONE);
+        second.finish_drop(TOKEN, "keep", false)?;
+        return Ok(());
+    }
+    let t = tempdir()?;
+    let root = t.path().join("Private");
+    let mut first = Studio::new(root.clone());
+    first.location = Some(t.path().join("live"));
+    first.versions = vec![client(t.path())?];
+    let target = blank_tab(&mut first, "To", 16)?;
+    let output = first.pack.as_ref().unwrap().work(STONE);
+    let source = blank_tab(&mut first, "From", 16)?;
+    first.call(json!({"op":"closeTab","close":target}))?;
+    first.call(json!({"op":"prepare","keys":[STONE],"mode":"pixel","res":16}))?;
+    first.begin_drag(TOKEN, &json!([STONE]))?;
+    let child = std::process::Command::new(std::env::current_exe()?)
+        .args([
+            "--exact",
+            "tests::separate_process_copy_and_lock",
+            "--nocapture",
+        ])
+        .env("PACKSMITH_DISPOSABLE_WINDOW_TEST", root)
+        .env("PACKSMITH_TEST_SOURCE", source)
+        .env("PACKSMITH_TEST_TARGET", &target)
+        .output()?;
+    ensure!(
+        child.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert_eq!(fs::read(output)?, sample(16, 16)?);
+    first.open(target)?;
+    Ok(())
+}

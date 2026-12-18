@@ -167,7 +167,7 @@ $('addTab').onclick=$('welcomeOpen').onclick=openPack;
 function modelDetails(t){
  const refs=Object.entries(t.refs);
  if(!refs.length&&!t.mod)return '';
- const hint=t.sourceType==='Shared'?'Editing this shared texture affects Minecraft and every model using it.':
+ const hint=pack.modSource?'Choose the original asset to change the next mod build, or a resource pack to make an override.':t.sourceType==='Shared'?'Editing this shared texture affects Minecraft and every model using it.':
    t.sourceType==='Mod-specific'?'Edits go to this pack. The mod file stays unchanged.':'Original texture unavailable. The source could not be verified.';
  const entries=refs.map(([ns,list])=>'<details><summary>'+esc(ns)+' · '+num(list.length)+' models</summary>'+
    '<div class="refList">'+list.map(([model,mixed])=>'<div>'+esc(model)+(mixed?' <strong>Mixed</strong>':'')+'</div>').join('')+'</div></details>').join('');
@@ -179,7 +179,7 @@ function load(p){
  rememberView();
  const view=workspaces.get(p.id)?.view;
  document.body.classList.toggle('editingMod',!!p.modSource);
- workspaces.set(p.id,{modSource:!!p.modSource,archive:p.archive,name:p.name,res:p.resolution,folder:p.archive||p.folder,view});
+ workspaces.set(p.id,{modSource:!!p.modSource,archive:p.archive,name:p.name,res:p.resolution,folder:p.folder,view});
  document.body.classList.remove('noProject');$('welcome').hidden=true;
  document.body.classList.remove('expanded');modelCache.clear();pack=p;epoch++;lib=new Map(pack.items.map(t=>[t.k,classify(t)]));
  for(const k of Object.keys(p.references||{})){
@@ -219,7 +219,7 @@ function clearFilters(sort=0){
 function updateFooter(){
  const n=pack.items.filter(t=>t.included).length,c=pack.items.filter(t=>t.included&&t.done).length;
  $('footerMsg').textContent=num(pack.items.length)+' textures  ·  '+(pack.mods?pack.mods.split('\\').at(-2):'Vanilla')+'  ·  Java '+pack.version.id;
- $('progress').innerHTML=icon('layers')+num(n)+' in pack &nbsp; · &nbsp; '+num(c)+' completed';
+ $('progress').innerHTML=icon('layers')+num(n)+(pack.modSource?' in source':' in pack')+' &nbsp; · &nbsp; '+num(c)+' completed';
  if(pack.modSource)$('footerMsg').textContent=num(pack.items.length)+' textures · Mod source';
  $('saved').textContent=pack.modSource?'Mod Source':pack.archive?'ZIP working copy':pack.live?'Live folder':'Local project';
  $('saved').title=pack.archive||pack.folder;
@@ -338,7 +338,7 @@ function draw(force=false){
  for(let i=start;i<end;i++){
   const t=items[i],slot=slots&&!t.included&&!stock(t);
   const reference=slot&&$('placeholders').value==='reference'&&(t.canVanilla||t.canMod);
-  const state=tab==='Mods'?(t.included?(t.done?'Completed':'In Pack'):''):reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
+  const state=pack.modSource?(t.done?'Done':t.modified?'Edited':'Source'):tab==='Mods'?(t.included?(t.done?'Completed':'In Pack'):''):reference?(t.canMod?'Mod reference':'Vanilla reference'):slot?(t.excluded||t.pruned?'Saved':'Missing'):t.done?'Done':t.modified?'Edited':t.included?'In pack':'';
   html+='<div draggable="'+!!(!t.missingSource&&(t.included||stock(t)||reference))+'" data-index="'+i+'" title="'+esc(t.k)+'" class="card '+(tab==='Mods'?'modCard ':'')+(slot?'placeholder ':'')+(selection.has(t)?'sel':'')+'" style="width:'+width+'px;height:'+(rowHeight-gap)+'px;left:'+i%cols*(width+gap)+'px;top:'+Math.floor(i/cols)*rowHeight+'px">'+
   (slot&&!reference?placeholder(t):'<img draggable="false" src="'+esc(url(t,reference?'reference':'thumb'))+'">')+'<div class="cut">'+esc(t.name)+'</div>'+
   (tab==='Mods'?'<span class="origin '+t.sourceType+'">'+t.sourceType+'</span>':'')+
@@ -472,13 +472,18 @@ function editTexture(t){
  if(!pack.modSource)return rpc('openEditor',{key:t.k});
  chooseDestination(pack.id,t.k,to=>wait('Opening PNG…',async()=>{
   await rpc('modEditor',{key:t.k,to});
-  toast('Editing in '+workspaces.get(to).name);
+  const dest=workspaces.get(to);
+  toast('Editing in '+dest.name+(dest.archive?'. Choose Save ZIP when ready.':''));
  }));
 }
 async function packPngMenu(card,t,point){
  const targets=await rpc('transferTargets',{key:t.k});
  if(lib.get(t.k)!==t)return;
  popup(card,targets.map((p,i)=>['packPng'+i,(p.check.conflict?'Replace Pack PNG':'Add to Resource Pack')+' · '+p.name,'folder',()=>pickPng(t,p.id),p.check.unavailable]),point);
+ targets.forEach((p,i)=>{
+  const button=$('packPng'+i);
+  if(button)button.title=destinationPath(workspaces.get(p.id),t.k);
+ });
 }
 function pickPng(t,to){
  if(pack?.modSource&&!to)return chooseDestination(pack.id,t.k,id=>pickPng(t,id));
@@ -504,8 +509,8 @@ async function replacePng(t,file,to){
  const write=mode=>{
   modal.oncancel=null;modal.close();
   return wait('Saving PNG…',async()=>{
-   const item=await rpc('writePng',{key,mode,overwrite:result.overwrite,project:id});
-   if(to&&to!==id)return toast('Saved to '+dest.name);
+   const item=await rpc('writePng',{key,mode,scaling:$('pngScaling')?.value,overwrite:result.overwrite,project:id});
+   if(to&&to!==id)return toast('Saved to '+dest.name+(dest.archive?'. Choose Save ZIP when ready.':''));
    Object.assign(t,item);epoch++;updateFooter();filter(false);
    toast(t.name+' saved'+(pack.archive?' to the working copy. Choose Save ZIP when ready.':'.'));
   });
@@ -522,6 +527,7 @@ async function replacePng(t,file,to){
    '<div class="data">Original PNG<strong>'+dims(result.original)+'</strong></div>'+
    '<div class="data">Match '+(dest.modSource?'source':dest.res+'× pack')+'<strong>'+dims(result.target)+'</strong></div>'+
    (result.canResize?'':'<p>Target exceeds the resize limit. You can keep the original resolution.</p>')+
+   (pack.modSource?'<label>Scaling method for resize<select id="pngScaling"><option value="pixel">Pixel perfect</option><option value="smooth">Smooth</option></select></label>':'')+
    btn('keepSize','Keep Original Resolution','full','image')+
    btn('resizePng',dest.modSource?'Resize to Match Source':'Resize to Match Pack','full','grid')+
    '<div class="row actions">'+btn('cancelPng','Cancel')+'</div>');
@@ -670,7 +676,7 @@ function preview(){
  target=pack.resolution;method='pixel';
  $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
  (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':'')+'</div>'+
- (!multi?'<div class="destinationPath"><strong>'+(pack.modSource?'Mod Source':'Resource Pack')+' · '+esc(pack.name)+'</strong><div>'+esc((pack.archive||pack.folder)+'\\'+t.k.replaceAll('/','\\'))+'</div></div>'+modelDetails(t):'')+
+ (!multi?'<div class="destinationPath"><strong>'+(pack.modSource?'Mod Source':'Resource Pack')+' · '+esc(pack.name)+'</strong><div>'+esc(destinationPath(workspaces.get(pack.id),t.k))+'</div></div>'+modelDetails(t):'')+
  (!multi&&!t.included?'<div class="slotNote">'+(stock(t)?'Original artwork · not in pack':saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
  '<div class="data"><span>'+(multi?'Active texture':'Dimensions')+'</span><strong id="dims">'+(multi?esc(t.name):'…')+'</strong></div>'+
  (needsSettings?'<label class="data">Preparation<select id="method"><option value="source">'+originalLabel+'</option><option value="blank">Blank canvas</option></select></label>'+
@@ -882,7 +888,7 @@ async function change(op,list=[...selection],openAfter=false){
   if(op==='restoreSaved')return toast('Saved PNG restored.');
   if(cleanup)return toast(num(result.changes.length)+(op==='prune'?' moved to saved copies.':' restored to the pack.'));
   if(op==='markDone')return toast(num(result.changes.length)+' marked complete.');
-  toast(({prepareSource:'PNG ready',prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:'Original texture added to pack',reinclude:'Saved PNG restored',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
+  toast(({prepareSource:'PNG ready',prepare:'Working copies ready',favorite:'Favorites updated',restore:'Source restored',replace:'Replacement saved',blankCanvas:'Blank canvas added',replaceOriginal:pack.modSource?'Original mod asset restored':'Original texture added to pack',reinclude:'Saved PNG restored',undoRemove:'Removal undone',done:'Progress saved',undo:'Previous copy restored',resize:'Working copy resized'})[op]);
  });
 }
 $('info').onclick=async e=>{
@@ -1032,8 +1038,8 @@ async function openPack(){
  dialog('Open Pack','<p>Open an existing resource pack for editing.</p>'+
   '<div class="row">'+btn('openFolderNow','Open Folder','primary','folder')+btn('openZipNow','Open ZIP','','import')+'</div>'+
   '<div class="row"><label>Java reference<select id="reference"></select></label>'+btn('browseClient','Browse JAR')+'</div>'+
-  '<h3>Recent Packs</h3><div class="recentList">'+(cat.recent.map((p,i)=>btn('recent'+i,
-  '<span>'+esc(p.name)+'<small>'+esc(p.available?p.path:'Moved or missing · Select the new location above')+'</small></span>','full recentPack','folder')).join('')||'<p>No recent packs yet.</p>')+'</div>');
+  '<h3>Recent Projects</h3><div class="recentList">'+(cat.recent.map((p,i)=>btn('recent'+i,
+  '<span>'+(p.modSource?'Mod Source · ':'')+esc(p.name)+'<small>'+esc(p.available?p.path:'Moved or missing · Select the new location above')+'</small></span>','full recentPack','folder')).join('')||'<p>No recent packs yet.</p>')+'</div>');
  function clients(){
   $('reference').innerHTML='<option value="-1">Auto · match pack format</option>'+cat.versions.map((v,i)=>'<option value="'+i+'">Java '+esc(v.id)+'</option>').join('');
   $('openFolderNow').disabled=$('openZipNow').disabled=!cat.versions.length;
@@ -1053,7 +1059,7 @@ async function openPack(){
     $('cancelOpen').onclick=openPack;
     $('editOriginal').onclick=()=>open('confirmed',version);
     $('makeCopy').onclick=()=>wizard('copy',r.path,version);
-   }else if(r){load(r);toast('Opened '+r.name+' · Java '+r.version.id)}
+   }else if(r){load(r);toast('Opened '+r.name+(r.modSource?' · Mod Source':' · Java '+r.version.id))}
   }finally{controls.forEach(b=>b.disabled=false);modal.oncancel=null}
  }
  $('openFolderNow').onclick=()=>open('folder',+$('reference').value);

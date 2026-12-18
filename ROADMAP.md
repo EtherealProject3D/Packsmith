@@ -1,8 +1,10 @@
 # Packsmith roadmap
 
-## 0.3.4 — In development
+## 0.3.4 — [Development release](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.4)
 
-### 1. Open a mod development folder and clearly identify where edits go
+[Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-integration) · [Changelog](CHANGELOG.md)
+
+### 1. [Open a mod development folder and clearly identify where edits go](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-mod-source)
 
 **Open Mod** opens a mod’s development folder in its own project tab alongside resource packs. Direct editing is limited to source textures in the selected development folder. Compiled mod JARs and shared vanilla assets stay untouched.
 
@@ -10,24 +12,24 @@
 - **Resource pack** — The **Mods** category in a resource pack tab continues to create overrides in that pack. Editing an override leaves the mod’s source files untouched.
 - **Make the destination clear** — Show the destination name and file path before editing or replacing a texture.
 
-### 2. Color-code project tabs
+### 2. [Color-code project tabs](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-tab-colors)
 
 Use **mint green** for **Resource Pack** tabs and **amber** for **Mod Source** tabs. Keep the type label and color visible on inactive tabs. Highlight the active tab more prominently.
 
-### 3. Choose the editing destination from a mod source project
+### 3. [Choose the editing destination from a mod source project](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-edit-destination)
 
 - **Open in Editor** — Ask every time whether to edit the **Original Mod Asset** or a **Resource Pack PNG**. For a pack edit, let the user choose the destination from the open resource packs. Open its existing override or create a copy of the source texture in that pack if needed. Canceling leaves both destinations unchanged.
 - **Right-click** — Offer **Replace Original Asset…** and a submenu of open resource packs for **Add to Resource Pack…** or **Replace Pack PNG…**.
 - **Drag-and-drop** — Ask which destination to use before writing a dropped PNG. Allow cancellation.
 - **Resource pack tabs** — Keep the current workflow. Editing a mod texture targets the active resource pack directly, without prompting to edit the mod source.
 
-Verify with a mod and two resource packs open. Only the chosen destination should change. Rebuilding the mod should include the source edit and leave both pack overrides independent.
+The destination list uses the resource packs open in the current window. To copy to a pack in another window, drag the texture onto that pack.
 
-### 4. Open multiple Packsmith windows
+### 4. [Open multiple Packsmith windows](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-windows)
 
 Allow multiple instances of Packsmith to run side by side. Each window has its own project tabs, active category, filters and scroll position. Dragging a project tab out of a window moves it into a separate window with its browsing state intact. Prevent simultaneous editing of the same pack in two windows.
 
-### 5. Drag and drop textures between Packsmith windows
+### 5. [Drag and drop textures between Packsmith windows](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-texture-drop)
 
 Copy textures between packs without changing the source. Support dragging a single texture or a selection of textures. Preserve companion metadata and use the drop target to determine the destination.
 
@@ -39,7 +41,7 @@ Copy textures between packs without changing the source. Support dragging a sing
 
 Ask before overwriting existing textures. When resolutions differ, offer to keep the original resolution or resize to match the destination pack. Honor the destination prompt from item 3 for drops into a mod source project.
 
-### 6. Add a Weapons & Tools tab
+### 6. [Add a Weapons & Tools tab](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.4-weapons-tools)
 
 Place **Weapons & Tools** between **Items** and **Mobs** in the main category bar. Move these textures out of **Items** while preserving their Minecraft file paths.
 

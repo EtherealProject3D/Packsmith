@@ -8,12 +8,12 @@ A standalone resource pack studio for Minecraft Java Edition on Windows x64. Run
 
 Choose **Check for updates** in the bottom-right corner to compare your installed version with published releases from [EtherealProject3D/Packsmith](https://github.com/EtherealProject3D/Packsmith/releases). Full releases are the default. Turn on **Receive development updates** in the results window to include GitHub prereleases. Packsmith checks again immediately and remembers your choice on this PC. You can turn it off in the same window. Packsmith never offers an older version. Private releases require repository access and an existing sign-in through Git for Windows installed in its default location.
 
-Review the release notes, then choose **Update and restart** or **Later**. Packsmith verifies the size and SHA-256 of the Windows download against GitHub's release metadata. It keeps the previous executable as a `.bak` file beside the app and restores it if Windows cannot start the replacement. Keep Packsmith in a writable folder. The restart reopens the most recent project. You can reopen other tabs from **Open pack → Recent Packs**.
+Close any other Packsmith windows before installing. Review the release notes, then choose **Update and restart** or **Later**. Packsmith verifies the size and SHA-256 of the Windows download against GitHub's release metadata. It keeps the previous executable as a `.bak` file beside the app and restores it if Windows cannot start the replacement. Keep Packsmith in a writable folder. The restart reopens the most recent project. You can reopen other tabs from **Open pack → Recent Projects**.
 
 ## Make your first pack
 
 1. Select **New pack**. Choose **Blank Pack** for an empty pack and pick a base resolution. Missing textures start as empty tiles. The preview defaults to the original artwork. Choose **Vanilla Pack** to start with every vanilla texture and its companion metadata. Leave **Base resolution** at 16× for original sizes or choose 32×, 64×, 128×, 256× or 512× to upscale the whole set. Name your folder and choose a Java version and game profile. Use **Browse JAR** to locate a client JAR from another launcher. Check the destination shown before clicking **Create pack**. **Change** selects a different parent folder. Existing folders are never overwritten during creation.
-2. Select a category. **UI & HUD** includes hearts, widgets and inventory artwork. **Items** separates inventory icons from placed block surfaces. Find fonts under **UI & HUD**, entity artwork under **Mobs** or **Objects**, and maps under **World & Maps**. **All** also includes unfamiliar paths.
+2. Select a category. **UI & HUD** includes hearts, widgets and inventory artwork. **Weapons & Tools** groups weapons and tools, including bow variants, spears and fishing rods. Axes appear only under **Tools**. **Items** separates inventory icons from placed block surfaces. Find fonts under **UI & HUD**, entity artwork under **Mobs** or **Objects**, and maps under **World & Maps**. **All** also includes unfamiliar paths.
 3. Click a thumbnail. Use **2D** to zoom, **3D** to rotate, or **Tiling** to try 2×2 through 8×8 patterns. Use the expand icon for a larger preview.
 4. If the PNG is missing, choose **Prepare & Open in Editor** to create the file and launch your editor, or **Prepare PNG** to create the file only. New folder projects put textures in `<pack name>/assets/<namespace>/textures/`. **Show PNG in Folder** selects the exact working file in Explorer.
 5. Use **Open in Editor** to reopen a working copy. Click the app name beside **Default editor** in the preview, or choose **Default editor** in the project menu, to pick another editor's .exe, PhotoCraft or the Windows default. Packsmith remembers your choice across projects without changing Windows settings. Keep layered files separately. Export a PNG over the working copy, or use **Replace with PNG…** to pick a file saved elsewhere. Packsmith checks for edits while the project is open. **Original** displays the source for comparison.
@@ -50,6 +50,8 @@ Use the arrow on the active project tab for settings, renaming and editor prefer
 
 Click **×** on a tab to close it. Its files stay on disk. When you restart Packsmith, only the most recent project reopens automatically. Packsmith remembers each pack’s last category and each category’s scroll position and placeholder mode across restarts.
 
+Use **New window** or press **Ctrl+N** to work side by side. Drag a tab by its name outside the window and release it, or choose **Move tab to new window** on its menu. Your selection, filters, preview and scroll position travel with the tab. Each open project belongs to one window at a time, including inactive tabs.
+
 ### Shortcuts
 
 | Input | Action |
@@ -78,6 +80,18 @@ Choose **New pack → Convert Older Pack** for a folder or ZIP. For the open pro
 
 Read the **Conversion report** after conversion or reopen it from the project menu. Unmatched files and conflicting paths stay in the copy. Split texture sheets, custom item overrides, shaders, overlays, mod-specific resources and changed model layouts may need manual edits. Test the copy in the target game before distributing it.
 
+## Drag textures between windows
+
+Open both projects from the same Packsmith installation. Drag one texture or use Ctrl+click or Shift+click to select several. Blank placeholders contribute no pixels. Copy up to 256 MB of PNGs and companion metadata per drag.
+
+| Drop onto | Result |
+| --- | --- |
+| Empty space in the grid | Copy to the same paths in the active project |
+| A project tab | Copy to the same paths in that project without switching tabs |
+| One texture tile | Copy a single PNG to that tile’s path and filename |
+
+Review existing files before replacing them. When sizes differ, keep the original resolution or resize to match the destination. The source stays intact. For archives, choose **Save ZIP** to publish working changes to the ZIP.
+
 ## Copy a texture between tabs
 
 Open your destination packs in tabs. On the source tab, right-click a texture or select it and click **Use in…** beside its name. Check one or more projects. Review the destination paths and explicitly enable replacement if needed. The copy preserves the PNG size and companion metadata, even when the two packs use different base resolutions. The source stays in place. Destination textures start unfinished. Use **Undo** in the destination to recover a replaced PNG and its previous metadata. For a ZIP destination, choose **Save ZIP** when ready.
@@ -90,7 +104,18 @@ Open the active tab’s dropdown and choose **Rename Pack…** to rename the fol
 
 Keep the **Packs** folder beside the executable. It contains private tracking data, ZIP working copies and backups. Back up that folder and the playable packs in **resourcepacks**. Keep your original Java client and mod JARs available for previews. Older projects with private Source and Work folders can be exported to ZIP, then copied with **New pack → From Existing Pack**.
 
-## Mod textures
+## Edit a mod development project
+
+Click **Open Mod** and select the Java project or a resources folder containing `assets/<mod id>/textures`. For projects with several resource roots, choose the one you want. An amber **Mod Source** tab shows the mod’s own PNGs. Mint **Resource Pack** tabs hold overrides.
+
+**Open in Editor** on a mod source asks where to work every time. Check the destination path before choosing.
+
+- **Original Mod Asset** edits the source PNG used by the next build. Rebuild the mod with your normal tools to include your changes. Packsmith keeps private backups beside the app. **Undo** recovers the preceding edit and **Restore Original** restores the first saved source.
+- **Resource Pack PNG** opens the selected pack’s override or copies in the source artwork and metadata first. Open the pack in the same window to see it in the list. Cancel to leave both locations unchanged.
+
+Right-click to replace the original or choose a resource pack for a new PNG. Dropping a PNG on a mod source also asks for the destination. Direct edits are limited to existing mod-specific source PNGs. Packsmith leaves compiled mod JARs and shared `minecraft` files alone.
+
+## Mod textures in resource packs
 
 Select a profile or **Browse mods** during pack creation. **Mods** shows original artwork by default. Your pack’s copy takes its place when available. Look for the source at the top left and **In Pack** or **Completed** at the bottom left. Choose **All textures**, **In pack only** or **Not in pack** beside the texture count.
 

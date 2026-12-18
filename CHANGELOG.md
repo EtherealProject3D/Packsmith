@@ -1,5 +1,19 @@
 # Packsmith changelog
 
+## [0.3.4](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.4)
+
+### Added
+
+- **Open Mod** opens a Java mod development folder. Edit existing mod PNGs at their source paths with automatic backups, **Undo** and **Restore Original**. Shared vanilla files and compiled mod JARs stay untouched.
+- Mint **Resource Pack** and amber **Mod Source** tabs keep their labels and colors when inactive.
+- From a mod source, choose **Original Mod Asset** or an open **Resource Pack PNG** before opening the editor or dropping a PNG. Right-click for separate replacement commands.
+- **New window** (Ctrl+N) opens a second workspace. Drag a tab outside the window or choose **Move tab to new window** to take its browsing state with it. Packsmith protects open projects against simultaneous editing.
+- Drag textures between windows. Empty space and project tabs preserve paths. A specific tile gives a single texture its new path. Review replacements and choose whether to resize. Companion metadata travels with the artwork.
+
+### Changed
+
+- **Weapons & Tools** now sits between **Items** and **Mobs**. Filter by **All**, **Weapons** or **Tools**. Axes appear only under **Tools**. Texture paths stay the same.
+
 ## [0.3.3](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.3)
 
 ### Added

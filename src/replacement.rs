@@ -102,7 +102,12 @@ impl Studio {
             "Choose whether to keep or resize the PNG."
         );
         let png = if resize {
-            scale(&pending.raw, pending.resolution, "pixel", pending.base)?
+            let method = if req["scaling"] == "smooth" {
+                "smooth"
+            } else {
+                "pixel"
+            };
+            scale(&pending.raw, pending.resolution, method, pending.base)?
         } else {
             pending.raw
         };
@@ -112,12 +117,10 @@ impl Studio {
         let side = pack.work(&format!("{key}.mcmeta"));
         let original = if pending.check["overwrite"] == true {
             &asset.meta
+        } else if other {
+            &pending.source_meta
         } else {
-            if other {
-                &pending.source_meta
-            } else {
-                &asset.jar_meta
-            }
+            &asset.jar_meta
         };
         let meta = if side.try_exists()? {
             read_sidecar(&side)?

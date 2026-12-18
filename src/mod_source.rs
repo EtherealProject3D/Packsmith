@@ -65,11 +65,14 @@ impl Studio {
     pub fn open_mod(&mut self, selected: &Path) -> Result<Value> {
         let root = resources(selected)?;
         if let Some(id) = self.existing_tab(&root) {
-            self.switch(&id)?;
             ensure!(
-                self.pack.as_ref().unwrap().p.mod_source,
+                self.pack
+                    .iter()
+                    .chain(self.parked.values())
+                    .any(|p| p.dir == id && p.p.mod_source),
                 "This folder is already open as a pack."
             );
+            self.switch(&id)?;
         } else if let Some(dir) = self.recognize(&root, true)? {
             self.reopen_at(dir, &root)?;
         } else {

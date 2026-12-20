@@ -337,3 +337,16 @@ dialog .templateCheck{display:flex;flex-direction:row;align-items:center;gap:8px
 #info #template{color:var(--accent);padding:0 9px}
 #info #template+button i{display:none}
 #info .textureTitle{flex-wrap:wrap}
+#stage.inGame{background:#101215;cursor:grab}
+.gameWorld{position:absolute;inset:0;background:linear-gradient(#3d5470 0%,#42576b 48%,#26392d 49%,#15251c 100%) center/cover}
+#gameCanvas{image-rendering:pixelated;flex:none}
+#previewTools{flex-wrap:wrap}
+#guiScale{min-height:28px;height:28px;font-size:12px;padding:0 6px}
+.modes:has(#gameMode:not([hidden])) button i{display:none}
+.modes #gameMode{flex:1.4}
+aside:fullscreen{display:flex;flex-direction:column;align-items:center;overflow:hidden;background:var(--surface)}
+aside:fullscreen #info{display:none}
+aside:fullscreen>.row:first-child,aside:fullscreen #stage{width:100%}
+aside:fullscreen #stage{flex:1}
+aside:fullscreen .modes{width:340px}
+aside:fullscreen #expand{display:none}

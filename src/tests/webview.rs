@@ -23,6 +23,12 @@ fn webview_smoke() -> Result<()> {
         .iter()
         .map(|key| (key.as_str(), png.as_slice()))
         .collect();
+    let panel = sample(256, 256)?;
+    entries.push((
+        "assets/minecraft/textures/gui/container/furnace.png",
+        &panel,
+    ));
+    entries.push(("assets/minecraft/textures/block/iron_ore.png", &png));
     entries.push((STONE, &png));
     entries.push(("assets/minecraft/textures/item/iron_axe.png", &png));
     entries.push(("assets/minecraft/textures/item/iron_sword.png", &png));

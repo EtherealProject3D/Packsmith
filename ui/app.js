@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ screen:'M2 4h20v14H2z M8 21h8 M12 18v3',
  tools:'M3 3l4 1 12 12-3 3L4 7z M13 20l7-7 M16 16l5 5 M3 21l6-6 M14 8l5-5 M14 3q6 0 7 7',
  update:'M20 10A8 8 0 0 0 6 6L3 9M3 4V9H8M4 14A8 8 0 0 0 18 18L21 15M21 20V15H16',
  cube:'M12 2 22 7.5V17L12 22 2 17V7.5ZM2 7.5 12 13 22 7.5M12 13V22',
@@ -654,8 +655,16 @@ const btn=(id,text,cls='',sym='')=>'<button type="button" class="'+cls+'" id="'+
 let frameTimer,dimensions,method='pixel',target=16;
 function expand(){document.body.classList.toggle('expanded');preview()}
 $('expand').onclick=expand;
+ $('fullscreen').onclick=async()=>{
+  if(document.fullscreenElement)return document.exitFullscreen();
+  try{await document.querySelector('aside').requestFullscreen()}catch{expand()}
+ };
+ document.addEventListener('fullscreenchange',()=>{if(mode!=='Game')preview()});
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b&&active){mode=b.dataset.mode;zoom=1;preview()}};
 function preview(){
+ gameResize?.disconnect();$('stage').querySelector('.gameWorld')?.remove();
+ $('gameMode').hidden=!layoutFor(active);
+ if(mode==='Game'&&$('gameMode').hidden)mode='2D';
  const id=++previewId,t=active;clearInterval(frameTimer);
  $('art').replaceChildren();$('info').replaceChildren();$('previewTools').replaceChildren();
  $('stage').className=mode==='3D'?'model':'';$('art').style.transform='';
@@ -718,10 +727,11 @@ function preview(){
   const factor=compare||fromSource?1:t.scale||1;
   dimensions=[img.naturalWidth*factor,img.naturalHeight*factor];
   if(!multi)$('dims').textContent=dimensions.join(' × ')+' px';output();
-  render(t,img,id);
+  if(mode==='Game')inGame(t,img,id);
+  else render(t,img,id);
  };
  img.onerror=()=>{if(id===previewId)$('art').textContent='PNG unavailable'};
- img.src=url(t,fromSource?'reference':compare?'original':'img');
+ img.src=url(t,fromSource?'reference':compare&&mode!=='Game'?'original':'img');
 }
 function transform(){
  const el=$('art');el.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';

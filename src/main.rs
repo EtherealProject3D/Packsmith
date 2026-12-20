@@ -531,6 +531,7 @@ impl Studio {
                 "text/javascript",
                 include_bytes!("../ui/templates.js").to_vec(),
             )),
+            "/game.js" => Ok(("text/javascript", include_bytes!("../ui/game.js").to_vec())),
             "/app.js" => Ok(("text/javascript", include_bytes!("../ui/app.js").to_vec())),
             "/replacement" if request.method() == "POST" => {
                 let (id, key) = request

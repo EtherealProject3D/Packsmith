@@ -2,12 +2,15 @@
 mod desktop;
 mod drag;
 mod folders;
+mod layouts;
 mod location;
 mod migrate;
 mod mod_source;
 mod pack;
+mod psd;
 mod references;
 mod replacement;
+mod templates;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -61,6 +64,7 @@ fn unique(root: &Path, name: &str) -> PathBuf {
     d
 }
 struct Studio {
+    watches: HashMap<(PathBuf, String), templates::Watch>,
     outgoing: Option<tempfile::TempDir>,
     incoming: Option<drag::Pending>,
     locks: HashMap<PathBuf, Vec<fs::File>>,
@@ -89,6 +93,7 @@ impl Studio {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let studio = Self {
+            watches: HashMap::new(),
             outgoing: None,
             incoming: None,
             locks: HashMap::new(),
@@ -186,7 +191,7 @@ impl Studio {
         self.activate(Pack::load(dir, p, false)?)
     }
     fn catalog(&self) -> V {
-        json!({"versions":self.versions,"mods":self.mods,"recent":self.recent_packs(),"root":self.root,"editor":self.editor.info(),"defaultFolder":folders::vanilla_destination(),"destinations":self.mods.iter().map(|m|folders::profile_destination(m)).collect::<Vec<_>>()})
+        json!({"layouts":layouts::all(),"versions":self.versions,"mods":self.mods,"recent":self.recent_packs(),"root":self.root,"editor":self.editor.info(),"defaultFolder":folders::vanilla_destination(),"destinations":self.mods.iter().map(|m|folders::profile_destination(m)).collect::<Vec<_>>()})
     }
     fn call(&mut self, v: V) -> Result<V> {
         let field = |k: &str| v[k].as_str().unwrap_or("");
@@ -202,6 +207,8 @@ impl Studio {
         let res = v["res"].as_u64().unwrap_or(16) as u32;
         let idx = |k: &str| v[k].as_u64().unwrap_or(u64::MAX) as usize;
         match op {
+            "template" => return self.template(&v, key, mode),
+            "syncTemplates" => return self.sync_templates(),
             "beginDrag" => return self.begin_drag(field("token"), &v["keys"]),
             "planDrop" => return self.plan_drop(field("token"), Path::new(field("to")), key),
             "copyDrop" => return self.finish_drop(field("token"), mode, v["overwrite"] == true),
@@ -294,6 +301,7 @@ impl Studio {
                             windows::launch(Some(target))?;
                         }
                         self.pack = None;
+                        self.watches.retain(|(d, _), _| d != target);
                         self.locks.remove(target);
                         return Ok(V::Null);
                     }
@@ -307,6 +315,7 @@ impl Studio {
                     self.switch(&current_id)?;
                     return Err(e);
                 }
+                self.watches.retain(|(d, _), _| d != target);
                 self.locks.remove(target);
                 self.parked.remove(target).context("Project is not open.")?;
                 return Ok(self.pack.as_ref().unwrap().overview());
@@ -517,6 +526,10 @@ impl Studio {
             "/categories.js" => Ok((
                 "text/javascript",
                 include_bytes!("../ui/categories.js").to_vec(),
+            )),
+            "/templates.js" => Ok((
+                "text/javascript",
+                include_bytes!("../ui/templates.js").to_vec(),
             )),
             "/app.js" => Ok(("text/javascript", include_bytes!("../ui/app.js").to_vec())),
             "/replacement" if request.method() == "POST" => {

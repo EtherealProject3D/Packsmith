@@ -326,3 +326,14 @@ header #newWindow i{display:inline-flex}
 .dropList{max-height:35vh;overflow:auto}
 #grid .card[draggable=true]{cursor:grab}
 #grid .card[draggable=true]:active{cursor:grabbing}
+.blueprint{display:grid;grid-template-columns:1fr 165px;gap:14px;align-items:center;margin:16px 0 8px}
+#regionMap{width:100%;max-height:350px;cursor:crosshair;background:repeating-conic-gradient(#171a1e 0 25%,#22272c 0 50%) 0 0/18px 18px;image-rendering:pixelated}
+#parts{height:236px;overflow:auto;scrollbar-width:thin}
+#parts button{width:100%;min-height:29px;justify-content:start;font-size:12px;padding:0 9px}
+#parts .active,.spriteLinks button{color:var(--accent);background:var(--tint)}
+.spriteLinks{margin-top:10px;font-size:13px;color:var(--muted)}
+dialog .templateCheck{display:flex;flex-direction:row;align-items:center;gap:8px}
+.templateCheck input{width:16px;height:16px;accent-color:var(--accent)}
+#info #template{color:var(--accent);padding:0 9px}
+#info #template+button i{display:none}
+#info .textureTitle{flex-wrap:wrap}

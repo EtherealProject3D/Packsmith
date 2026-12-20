@@ -83,7 +83,7 @@ pub struct Editor {
     selected: Option<PathBuf>,
 }
 
-fn photocraft() -> Option<PathBuf> {
+pub(crate) fn photocraft() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("ProgramFiles")?).join(r"PhotoCraft\photocraft.exe");
     path.is_file().then_some(path)
 }

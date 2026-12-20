@@ -675,6 +675,7 @@ function preview(){
  const originalLabel=multi?'Original textures':t.canMod?'Mod texture':t.canVanilla?'Vanilla texture':'Original texture';
  target=pack.resolution;method='pixel';
  $('info').innerHTML='<div class="textureTitle"><h2>'+esc(multi?num(selection.size)+' textures selected':t.name)+'</h2>'+
+ (!multi&&layoutFor(t)?btn('template','Template','','layers'):'')+
  (!multi?btn('useIn','Use in…','','layers'):'')+'</div><div class="path">'+esc(multi?'Ctrl + click to adjust your selection':'')+'</div>'+
  (!multi?'<div class="destinationPath"><strong>'+(pack.modSource?'Mod Source':'Resource Pack')+' · '+esc(pack.name)+'</strong><div>'+esc(destinationPath(workspaces.get(pack.id),t.k))+'</div></div>'+modelDetails(t):'')+
  (!multi&&!t.included?'<div class="slotNote">'+(stock(t)?'Original artwork · not in pack':saved?'Saved copy · outside this pack':'Reference only · missing from this pack')+'</div>':'')+
@@ -894,6 +895,7 @@ async function change(op,list=[...selection],openAfter=false){
 $('info').onclick=async e=>{
  const op=e.target.closest('button')?.id;if(!op)return;
  if(op==='editorChoice')return editorChoice();
+ if(op==='template')return templateDialog(active);
  if(op==='useIn')return useIn(active);
  if(op==='replace')return pickPng(active);
  if(op==='restoreSource')return confirmAction('Restore Original?', 'Restore the backed-up original artwork and metadata for '+active.name+' in the mod source?',()=>change('replaceOriginal',[active]));
@@ -1314,8 +1316,11 @@ $('export').onclick=()=>{
  };
 };
 setInterval(async()=>{
- if(busy||modal.open||!pack||document.hidden)return;
- const current=pack;const changes=await rpc('refresh');
+ if(busy||modal.open||!pack)return;
+ const current=pack;
+ const synced=await rpc('syncTemplates');
+ if(current!==pack)return;
+ const changes=[...synced.filter(r=>r.project===current.id).map(r=>r.item),...await rpc('refresh')];
  if(changes.length&&current===pack){
   for(const t of changes)Object.assign(lib.get(t.k),t);
   filter(false);updateFooter();toast('Working PNGs refreshed');

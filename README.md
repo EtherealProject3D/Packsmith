@@ -125,6 +125,30 @@ In **Mods**, select a namespace and filter by **Shared**, **Mod-specific** or **
 
 Expand a mod name in the preview to see the models Packsmith could identify. A reference with no available source is shown as **Unknown**. Packsmith writes overrides to the active resource pack and leaves the mod JARs alone.
 
+## Design a Java interface
+
+In **UI & HUD**, select a supported texture and click **Template** in the preview panel. Click a region in the diagram or layer list to see its native coordinates. The PSD includes all the regions. New blank and vanilla documents scale to the pack resolution. **Current pack artwork** preserves the existing texture’s dimensions.
+
+| Interface | Supported artwork |
+| --- | --- |
+| Player inventory and crafting table | Equipment and crafting regions, the 27-slot inventory layer and a separate nine-slot hotbar |
+| Furnace, blast furnace and smoker | Input, fuel, output, frame and background, plus separate animated flame and arrow sprites |
+| Storage | Large chest, shulker box, dispenser and hopper |
+| Menus and HUD | Normal, highlighted and disabled buttons, plus the standalone hotbar |
+
+1. Choose a starting point and click **Open in PhotoCraft**. Layered editing uses `photocraft.exe` and `photocraft-cli.exe` in the standard PhotoCraft installation. Normal PNG editing still uses your preferred editor.
+2. Keep **Packsmith Guides** and **Packsmith Reference** as separate layers with their original names. Toggle their visibility as needed. Packsmith hides both when rendering the PNG.
+3. With **Update the pack PNG when I save this PSD** enabled, save the PSD to its original location while the project is open. Confirm replacement before syncing an existing texture. If the PNG changes independently, sync stops so you can review the change. Otherwise, use **Template → Apply saved PSD** when ready.
+4. Return to **Template** to reopen the PSD, restart sync or stop it. Creating a fresh PSD backs up the previous one. The PSD and backups live in the private project directory, outside the resource pack. For ZIP projects, use **Save ZIP** to commit working changes.
+
+For animated furnace artwork, choose **Flame** or **Arrow** in the template dialog to edit its separate sprite. Use **In-Game** to see the sprites over the furnace background.
+
+## Preview an interface or use a second monitor
+
+Select **In-Game** to preview an interface using your pack’s textures and vanilla fallbacks. The staged scene uses sample items and English labels, with a dimmed panorama from the Java client or pack. Toggle **World / Dark**, **Populated / Empty** or text, pause furnace indicators, and choose **Fit** or an explicit GUI scale. Drag to pan when zoomed in. Use the monitor icon for fullscreen and Escape to return.
+
+Click **Pop out preview** and move the window where you want it. Editing stays in the main window. **Follow selection** tracks the active texture. Click it to pin the view. For example, pin the player inventory and edit an apple texture in the same pack. Save the PNG to refresh the apple in its slot. Click **Pinned** to follow again. **Dock** or closing the preview returns it to the main window.
+
 ## Resolution and preview details
 
 The base resolution refers to a standard 16-pixel block. At 128×, a 16 × 16 block becomes 128 × 128 and a 64 × 32 sheet becomes 512 × 256. Packsmith uses nearest-neighbor scaling to keep pixel edges sharp. When creating a vanilla pack it also scales explicit animation frame dimensions and keeps the HUD layout sizes unchanged. You can track progress and cancel during creation.

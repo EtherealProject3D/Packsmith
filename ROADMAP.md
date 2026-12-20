@@ -1,19 +1,21 @@
 # Packsmith roadmap
 
-## 0.3.5 — In development
+## 0.3.5 — [Development release](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.5)
 
-### 1. Layered UI templates
+[Integrated build](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.5-integration) · [Changelog](CHANGELOG.md)
+
+### 1. [Layered UI templates](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.5-ui-templates)
 
 Add a **Template** option to the **UI & HUD** preview for supported interfaces, including the player inventory, menu elements and furnace. Show selectable regions at the correct positions and dimensions for the selected Minecraft Java version and pack resolution.
 
 - Keep all **27 player inventory slots** together on one layer and all **9 hotbar slots** together on a separate layer. Use this arrangement wherever both appear.
 - Give other components their own editable layers, including the background, frame, furnace input, fuel and output slots, flame and progress arrow.
 - Let users start with a blank template, vanilla artwork or an existing pack texture. Provide alignment, slot and text guides. Exclude guides and reference artwork from the finished resource pack PNG.
-- Open the layered document in PhotoCraft. Confirm which layered file format PhotoCraft supports before choosing the export format.
+- Open a private layered PSD in PhotoCraft. Optional save sync hides the helper layers and updates the pack PNG, pausing if that file changes independently.
 
-Verify that users can edit the inventory and hotbar independently and that the exported artwork lines up with the in-game slots at the selected resolution.
+Checked the inventory and hotbar layer structure in PhotoCraft and verified slot positions against six installed Java versions.
 
-### 2. In-Game Preview
+### 2. [In-Game Preview](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.5-in-game-preview)
 
 Add **In-Game** alongside **2D**, **3D** and **Tiling** for supported UI textures. Show the interface as it would appear in Minecraft, with labels, sample items, stack counts and durability bars positioned for the selected Java version and GUI scale.
 
@@ -22,9 +24,9 @@ Add **In-Game** alongside **2D**, **3D** and **Tiling** for supported UI texture
 - Play or pause animated indicators. For a furnace, show sample input, fuel and output items alongside the flame and progress arrow.
 - Use the active pack’s artwork with vanilla fallback for missing textures. Refresh the preview when changes are saved in PhotoCraft.
 
-Verify that switching backgrounds leaves the layout unchanged, that items and labels stay aligned at different GUI scales, and that saving a custom texture updates the preview without reopening it.
+Preview checks cover background switching, sample items, text, scale, play and pause, and refreshing a pinned interface after an item edit.
 
-### 3. Detachable Preview Window
+### 3. [Detachable Preview Window](https://github.com/EtherealProject3D/Packsmith/tree/codex/0.3.5-detachable-preview)
 
 Add **Pop Out** beside the fullscreen control. Move the preview and its viewing controls into a resizable window that can sit on a second monitor or alongside Packsmith on an ultrawide. Keep editing controls in the main window and give the texture browser the freed space.
 
@@ -33,7 +35,7 @@ Add **Pop Out** beside the fullscreen control. Move the preview and its viewing 
 - Support **2D**, **3D**, **Tiling** and **In-Game** where available. Refresh automatically when PhotoCraft saves changes.
 - Remember the window’s size, position and monitor. Provide a **Dock** button to return the preview to the main window.
 
-Verify by pinning a populated inventory, selecting an item shown in it and saving an edit in PhotoCraft. The inventory should stay visible and show the updated item. Switch back to **Follow Selection** and confirm the preview follows the next selection.
+A two-window WebView2 test covers pinning a furnace, updating an item, following selection again, switching preview modes and docking.
 
 ## 0.3.4 — [Development release](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.4)
 

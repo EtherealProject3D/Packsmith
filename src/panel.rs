@@ -158,6 +158,19 @@ impl App {
                     normal: placement,
                 });
             }
+            (_, Some("fullscreen")) => {
+                let window = if from_panel {
+                    self.panel.as_ref().map(|p| &p.window)
+                } else {
+                    self.window.as_ref()
+                };
+                if let Some(w) = window {
+                    w.set_fullscreen(
+                        (msg["enabled"] == true)
+                            .then(|| winit::window::Fullscreen::Borderless(w.current_monitor())),
+                    );
+                }
+            }
             (_, Some("dock")) => self.dock(),
             (true, Some("ready")) => {
                 if let Some(main) = &self.view {

@@ -3,7 +3,7 @@
 const game={world:true,items:true,text:true,animate:true,scale:0,tick:36};
 const guiRoot='assets/minecraft/textures/';
 const supplies='apple bread carrot cooked_beef golden_apple arrow feather paper map iron_ingot gold_ingot diamond emerald redstone coal stick string leather bone wheat book torch ender_pearl honey_bottle potion gunpowder lapis_lazuli'.split(' ');
-const belt='diamond_sword diamond_pickaxe iron_axe bow fishing_rod compass clock golden_carrot water_bucket'.split(' ');
+const belt='diamond_sword diamond_pickaxe iron_axe bow fishing_rod shears flint_and_steel golden_carrot water_bucket'.split(' ');
 const machines=['furnace','smoker','blast_furnace'];
 let gameResize;
 function gameItem(name,kind,i){
@@ -57,7 +57,8 @@ function gameFont(img){
 async function inGame(t,img,id){
  const layout=layoutFor(t),kind=layout.kind;
  const scene=machines.includes(kind)?cat.layouts[guiRoot+'gui/container/'+kind+'.png']:layout;
- const [vw,vh]=scene.view,[w,h]=scene.size;
+ const menu=kind==='button';
+ const [vw,vh]=menu?[212,134]:scene.view,[w,h]=scene.size;
  const art=$('art'),tools=$('previewTools'),stage=$('stage');
  stage.className='inGame';art.style.transform='';panX=panY=0;zoom=1;
  const images=new Map([[t.path,img]]),queue=new Map();
@@ -79,6 +80,7 @@ async function inGame(t,img,id){
  const base=machine?request('gui/container/'+kind):t.path;
  const flame=machine&&request('gui/sprites/container/'+kind+'/lit_progress');
  const arrow=machine&&request('gui/sprites/container/'+kind+'/burn_progress');
+ const buttons=menu?['button','button_highlighted','button_disabled'].map(name=>request('gui/sprites/widget/'+name)):[];
  const slots=[];
  for(const r of scene.regions){
   let [cols,rows]=r.grid;
@@ -107,6 +109,23 @@ async function inGame(t,img,id){
   ctx.setTransform(canvas.width/vw,0,0,canvas.height/vh,0,0);
   ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,vw,vh);
   const bg=images.get(base);
+  if(menu){
+   const caption=(text,x,y,color)=>{
+    label(ctx,text,x+1,y+1,'#222222','center');
+    label(ctx,text,x,y,color,'center');
+   };
+   if(game.text)caption('Game Menu',106,4,'white');
+   const entries=[['Back to Game',6,21,200,0],['Advancements',6,45,98,0],['Statistics',108,45,98,0],['Options...',6,69,98,1],['Open to LAN',108,69,98,2],['Save and Quit to Title',6,101,200,0]];
+   for(const [name,x,y,width,variant] of entries){
+    const sprite=images.get(buttons[variant])||bg;
+    if(!sprite)continue;
+    const half=width/2,sw=sprite.width*half/200;
+    ctx.drawImage(sprite,0,0,sw,sprite.height,x,y,half,20);
+    ctx.drawImage(sprite,sprite.width-sw,0,sw,sprite.height,x+half,y,half,20);
+    if(game.text)caption(name,x+half,y+6,variant===2?'#a0a0a0':'white');
+   }
+   return;
+  }
   if(bg)ctx.drawImage(bg,0,0,bg.width*vw/w,bg.height*vh/h,0,0,vw,vh);
   if(images.has(skin)){
    const player=images.get(skin),s=player.width/64;

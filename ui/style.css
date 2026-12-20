@@ -369,3 +369,11 @@ body.viewer{display:block;min-width:0}
 .popped #previewHeading:after{content:'Texture';font-size:17px}
 .popped #pop{color:var(--accent)}
 .popped #info .row{flex-wrap:wrap}
+dialog:has(#regionMap){width:min(654px,94vw);padding:20px}
+dialog:has(#regionMap) .actions{flex-wrap:wrap}
+dialog:has(#regionMap) .path{max-height:60px;margin:6px 0;font-size:11px}
+dialog:has(#regionMap) p{font-size:12px;margin:5px 0}
+dialog:has(#regionMap) label{margin:8px 0}
+dialog:has(#regionMap) #regionMap{max-height:300px;width:auto;height:auto;max-width:100%;justify-self:center}
+dialog #regionDetails{font-variant-numeric:tabular-nums}
+#templateSize{color:var(--accent)}

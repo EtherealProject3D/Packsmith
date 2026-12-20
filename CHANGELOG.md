@@ -1,5 +1,18 @@
 # Packsmith changelog
 
+## [0.3.5](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.5)
+
+### Added
+
+- **Layered UI templates** in **UI & HUD**. Select a region to see its position. Start a PhotoCraft PSD with blank layers, vanilla artwork or the existing texture. All 27 inventory slots share one layer and the nine hotbar slots share another. Optional sync updates the PNG when the PSD is saved and excludes the guides and reference artwork.
+- **In-Game** preview for 19 Java UI textures. Inspect sample items, labels, stack counts, durability and animated furnace indicators. Switch between a dark background and a dimmed world panorama, change GUI scale or view fullscreen.
+- **Pop out preview** opens a resizable window for a second monitor or an ultrawide. Follow selection or pin an interface while editing its contents. The window remembers its position and size. **Dock** returns it to the main window.
+
+### Compatibility
+
+- Layered editing and sync use PhotoCraft and its command-line tool in the default Windows installation folder. The PSD stays in Packsmith’s private project storage. Other PNG editing workflows keep using your chosen editor.
+- The preview uses sample content and English labels. It reads textures from the open resource pack with vanilla fallback. It does not run Minecraft or simulate arbitrary modded screens.
+
 ## [0.3.4](https://github.com/EtherealProject3D/Packsmith/releases/tag/v0.3.4)
 
 ### Added

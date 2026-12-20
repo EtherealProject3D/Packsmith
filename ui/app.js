@@ -664,7 +664,10 @@ $('expand').onclick=expand;
   if(document.fullscreenElement)return document.exitFullscreen();
   try{await document.querySelector('aside').requestFullscreen()}catch{expand()}
  };
- document.addEventListener('fullscreenchange',()=>{if(mode!=='Game')preview()});
+ document.addEventListener('fullscreenchange',()=>{
+  panelMessage('fullscreen',{enabled:!!document.fullscreenElement});
+  if(mode!=='Game')preview();
+ });
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b&&active){mode=b.dataset.mode;zoom=1;preview()}};
 function preview(){
  sendSelection();
@@ -1341,8 +1344,11 @@ $('export').onclick=()=>{
 };
 if(viewer)startPanel();
 else {
+let updating=false;
 setInterval(async()=>{
- if(busy||modal.open||!pack)return;
+ if(updating||busy||modal.open||!pack)return;
+ updating=true;
+ try{
  const current=pack;
  const synced=await rpc('syncTemplates');
  if(current!==pack)return;
@@ -1351,6 +1357,7 @@ setInterval(async()=>{
   for(const t of changes)Object.assign(lib.get(t.k),t);
   filter(false);updateFooter();toast('Working PNGs refreshed');
  }
+ }finally{updating=false}
 },1800);
 wait('Reading Minecraft textures…',async()=>{
  const r=await rpc('init');cat=r.catalog;

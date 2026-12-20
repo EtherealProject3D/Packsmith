@@ -172,6 +172,7 @@ impl Studio {
                 ensure!(!backup.exists(), "A backup with this name exists.");
                 fs::copy(&path, backup)?;
             }
+            self.watches.remove(&id);
             atomic(&path, &data)?;
         }
         ensure!(
@@ -277,6 +278,102 @@ mod tests {
                 }
             }
         }
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod integration {
+    use super::*;
+    #[test]
+    #[ignore = "Requires installed Java clients and PhotoCraft CLI"]
+    fn java_templates_and_sync() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let mut studio = Studio::new(t.path().join("private"));
+        let layouts = layouts::all();
+        let mut tested = 0;
+        for version in &studio.versions {
+            let mut jar = zip::ZipArchive::new(fs::File::open(&version.jar)?)?;
+            let mut count = 0;
+            for (key, l) in &layouts {
+                let Ok(mut f) = jar.by_name(key) else {
+                    continue;
+                };
+                let mut bytes = vec![];
+                std::io::Read::read_to_end(&mut f, &mut bytes)?;
+                let img = decode(&bytes)?.into_rgba8();
+                assert_eq!(
+                    img.dimensions(),
+                    (l.size[0], l.size[1]),
+                    "{key} {}",
+                    version.id
+                );
+                for r in &l.regions {
+                    let [x, y, w, h] = r.rect;
+                    assert!(x + w <= l.size[0] && y + h <= l.size[1]);
+                    if l.kind == "hotbar" {
+                        assert_eq!(l.size, [182, 22]);
+                        if r.name == "Hotbar (9)" {
+                            assert_eq!(r.rect, [1, 1, 180, 20]);
+                        }
+                    } else if r.name == "Inventory (27)" || r.name == "Hotbar (9)" {
+                        for i in 0..r.grid[0] {
+                            for j in 0..r.grid[1] {
+                                assert_eq!(
+                                    img.get_pixel(x + i * 18, y + j * 18).0[0],
+                                    55,
+                                    "{key} {} slot {i},{j}",
+                                    version.id
+                                );
+                            }
+                        }
+                    }
+                }
+                if tested == 0 {
+                    let path = t.path().join("test.psd");
+                    atomic(&path, &psd::document(l, &img, &img, 1, false)?)?;
+                    let output = decode(&flatten(&path)?)?.into_rgba8();
+                    for (a, b) in img.pixels().zip(output.pixels()) {
+                        assert!(
+                            a == b || a[3] == 0 && b[3] == 0,
+                            "{key} pixel {a:?} != {b:?}"
+                        );
+                    }
+                }
+                count += 1;
+            }
+            println!("{} · {count} supported GUI assets", version.id);
+            if count > 0 {
+                tested += 1;
+            }
+        }
+        ensure!(tested > 0, "No matching Java assets.");
+        let key = "assets/minecraft/textures/gui/container/inventory.png";
+        studio.location = Some(t.path().join("game"));
+        studio.call(
+            json!({"op":"create","kind":"blank","name":"Test","custom":true,"version":0,"res":32}),
+        )?;
+        let p = studio.pack.as_ref().unwrap();
+        let id = (p.dir.clone(), key.to_string());
+        let doc = draft(p, key);
+        let output = p.work(key);
+        let source = decode(&p.assets[key].bytes)?.into_rgba8();
+        let factor = std::env::var("PACKSMITH_UI_SCALE").map_or(2, |s| s.parse::<u32>().unwrap());
+        let layered = psd::document(&layouts[key], &source, &source, factor, false)?;
+        atomic(&doc, &layered)?;
+        let check = p.transfer_check(key)?;
+        assert!(!output.exists());
+        studio.watches.insert(id.clone(), Watch { stamp: 0, check });
+        assert_eq!(studio.sync_templates()?.as_array().unwrap().len(), 1);
+        assert_eq!(
+            upscale::dimensions(&fs::read(&output)?).unwrap().0,
+            256 * factor
+        );
+        assert!(studio.sync_templates()?.as_array().unwrap().is_empty());
+        atomic(&output, &studio.pack.as_ref().unwrap().assets[key].bytes)?;
+        atomic(&doc, &layered)?;
+        assert!(studio.sync_templates().is_err());
+        assert!(!studio.watches.contains_key(&id));
+        assert_eq!(decode(&fs::read(output)?)?.width(), 256);
         Ok(())
     }
 }

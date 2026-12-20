@@ -7,6 +7,7 @@ mod location;
 mod migrate;
 mod mod_source;
 mod pack;
+mod panel;
 mod psd;
 mod references;
 mod replacement;
@@ -64,6 +65,7 @@ fn unique(root: &Path, name: &str) -> PathBuf {
     d
 }
 struct Studio {
+    generation: u64,
     watches: HashMap<(PathBuf, String), templates::Watch>,
     outgoing: Option<tempfile::TempDir>,
     incoming: Option<drag::Pending>,
@@ -93,6 +95,7 @@ impl Studio {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let studio = Self {
+            generation: 1,
             watches: HashMap::new(),
             outgoing: None,
             incoming: None,
@@ -196,6 +199,9 @@ impl Studio {
     fn call(&mut self, v: V) -> Result<V> {
         let field = |k: &str| v[k].as_str().unwrap_or("");
         let op = field("op");
+        if op == "viewerData" || op == "viewerModel" {
+            return self.viewer_data(&v);
+        }
         if let Some(id) = v["project"].as_str() {
             ensure!(
                 self.pack.as_ref().is_some_and(|p| p.dir == Path::new(id)),
@@ -532,6 +538,7 @@ impl Studio {
                 include_bytes!("../ui/templates.js").to_vec(),
             )),
             "/game.js" => Ok(("text/javascript", include_bytes!("../ui/game.js").to_vec())),
+            "/panel.js" => Ok(("text/javascript", include_bytes!("../ui/panel.js").to_vec())),
             "/app.js" => Ok(("text/javascript", include_bytes!("../ui/app.js").to_vec())),
             "/replacement" if request.method() == "POST" => {
                 let (id, key) = request
@@ -552,21 +559,35 @@ impl Studio {
                     })?,
                 ))
             }
-            "/api" if request.method() == "POST" => Ok((
-                "application/json",
-                serde_json::to_vec(&self.call(serde_json::from_slice(request.body())?)?)?,
-            )),
+            "/api" if request.method() == "POST" => Ok(("application/json", {
+                let v: V = serde_json::from_slice(request.body())?;
+                let op = v["op"].as_str().unwrap_or("").to_string();
+                let result = self.call(v)?;
+                if !matches!(
+                    op.as_str(),
+                    "viewerData" | "viewerModel" | "catalog" | "model" | "checkUpdates"
+                ) && (!matches!(op.as_str(), "refresh" | "syncTemplates")
+                    || result.as_array().is_some_and(|a| !a.is_empty()))
+                {
+                    self.generation += 1;
+                }
+                serde_json::to_vec(&result)?
+            })),
             "/img" | "/thumb" | "/reference" | "/original" => {
-                let pack = self.pack.as_ref().context("No project")?;
                 let mut params = request.uri().query().unwrap_or("").split('&');
                 let key = params.next().unwrap_or("");
-                if let Some(id) = params.nth(1) {
-                    ensure!(
-                        Path::new(urlencoding::decode(id)?.as_ref()) == pack.dir,
-                        "Inactive project."
-                    );
+                let pack = if let Some(id) = params.nth(1) {
+                    let id = urlencoding::decode(id)?;
+                    self.pack
+                        .iter()
+                        .chain(self.parked.values())
+                        .find(|p| p.dir == Path::new(id.as_ref()))
+                } else {
+                    self.pack.as_ref()
                 }
+                .context("Project closed.")?;
                 let key = urlencoding::decode(key)?;
+                ensure!(pack.assets.contains_key(key.as_ref()), "Unknown texture.");
                 let bytes = match request.uri().path() {
                     "/reference" => pack
                         .assets
@@ -584,9 +605,17 @@ impl Studio {
         }
     }
 }
-struct Install(tempfile::TempPath, wry::RequestAsyncResponder);
+type RequestSender = mpsc::Sender<(Request<Vec<u8>>, wry::RequestAsyncResponder)>;
+enum UserEvent {
+    Install(tempfile::TempPath, wry::RequestAsyncResponder),
+    Panel(bool, String),
+}
 struct App {
-    proxy: winit::event_loop::EventLoopProxy<Install>,
+    panel: Option<panel::Panel>,
+    sender: Option<RequestSender>,
+    progress: Arc<upscale::Progress>,
+    context: Option<WebContext>,
+    proxy: winit::event_loop::EventLoopProxy<UserEvent>,
     window: Option<Window>,
     view: Option<WebView>,
 }
@@ -598,6 +627,45 @@ fn error(s: &str) {
         .show();
 }
 impl App {
+    fn browser(&mut self, window: &Window, panel: bool) -> Result<WebView> {
+        let tx = self.sender.as_ref().unwrap().clone();
+        let progress = self.progress.clone();
+        let proxy = self.proxy.clone();
+        let view = WebViewBuilder::new_with_web_context(self.context.as_mut().unwrap())
+            .with_asynchronous_custom_protocol("studio".into(), move |_, req, reply| {
+                // Progress and cancel must stay responsive while the worker encodes PNGs.
+                if req.uri().path() == "/progress" {
+                    if req.method() == "POST" {
+                        progress.cancel.store(true, Ordering::Relaxed);
+                    }
+                    reply.respond(
+                        Response::builder()
+                            .header("Content-Type", "application/json")
+                            .header("Cache-Control", "no-store")
+                            .body(progress.status().to_string().into_bytes())
+                            .unwrap(),
+                    );
+                    return;
+                }
+                let _ = tx.send((req, reply));
+            })
+            .with_navigation_handler(|url| {
+                url.starts_with("http://studio.localhost/")
+                    || url.starts_with("studio://localhost/")
+            })
+            .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+            .with_background_color((17, 19, 23, 255))
+            .with_ipc_handler(move |req| {
+                let _ = proxy.send_event(UserEvent::Panel(panel, req.into_body()));
+            })
+            .with_url(if panel {
+                "studio://localhost/?preview"
+            } else {
+                "studio://localhost/"
+            })
+            .build_as_child(window)?;
+        Ok(view)
+    }
     fn run(&mut self, event: &ActiveEventLoop) -> Result<()> {
         let root = std::env::current_exe()?.parent().unwrap().join("Packs");
         let img = image::load_from_memory_with_format(
@@ -639,7 +707,7 @@ impl App {
                     Err(e) => (400, "text/plain", format!("{e:#}").into_bytes()),
                 };
                 if let Some(file) = studio.staged.take() {
-                    let _ = proxy.send_event(Install(file, reply));
+                    let _ = proxy.send_event(UserEvent::Install(file, reply));
                     continue;
                 }
                 reply.respond(Response::builder().status(status).header("Content-Type",mime).header("Cache-Control","no-store")
@@ -647,43 +715,29 @@ impl App {
                     .body(data).unwrap());
             }
         });
-        let mut ctx = WebContext::new(Some(
+        self.context = Some(WebContext::new(Some(
             PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
                 .join("Packsmith/WebView"),
-        ));
-        let view = WebViewBuilder::new_with_web_context(&mut ctx)
-            .with_asynchronous_custom_protocol("studio".into(), move |_, req, reply| {
-                // Progress and cancel must stay responsive while the worker encodes PNGs.
-                if req.uri().path() == "/progress" {
-                    if req.method() == "POST" {
-                        progress.cancel.store(true, Ordering::Relaxed);
-                    }
-                    reply.respond(
-                        Response::builder()
-                            .header("Content-Type", "application/json")
-                            .header("Cache-Control", "no-store")
-                            .body(progress.status().to_string().into_bytes())
-                            .unwrap(),
-                    );
-                    return;
-                }
-                let _ = tx.send((req, reply));
-            })
-            .with_navigation_handler(|url| {
-                url.starts_with("http://studio.localhost/")
-                    || url.starts_with("studio://localhost/")
-            })
-            .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
-            .with_background_color((17, 19, 23, 255))
-            .with_url("studio://localhost/")
-            .build_as_child(&window)?;
+        )));
+        self.sender = Some(tx);
+        self.progress = progress;
+        let view = self.browser(&window, false)?;
         self.window = Some(window);
         self.view = Some(view);
         Ok(())
     }
 }
-impl ApplicationHandler<Install> for App {
-    fn user_event(&mut self, event: &ActiveEventLoop, Install(file, reply): Install) {
+impl ApplicationHandler<UserEvent> for App {
+    fn user_event(&mut self, event: &ActiveEventLoop, msg: UserEvent) {
+        let (file, reply) = match msg {
+            UserEvent::Panel(from_panel, body) => {
+                if let Err(e) = self.message(event, from_panel, &body) {
+                    error(&format!("{e:#}"))
+                }
+                return;
+            }
+            UserEvent::Install(file, reply) => (file, reply),
+        };
         // Serialize replacement with window closing, after all downloads finish.
         match updates::restart(file) {
             Ok(()) => {
@@ -706,7 +760,10 @@ impl ApplicationHandler<Install> for App {
             event.exit()
         }
     }
-    fn window_event(&mut self, event: &ActiveEventLoop, _: WindowId, msg: WindowEvent) {
+    fn window_event(&mut self, event: &ActiveEventLoop, id: WindowId, msg: WindowEvent) {
+        if self.panel_event(id, &msg) {
+            return;
+        }
         match msg {
             WindowEvent::CloseRequested => event.exit(),
             WindowEvent::Resized(size) => {
@@ -722,10 +779,14 @@ impl ApplicationHandler<Install> for App {
     }
 }
 fn main() {
-    if let Err(e) = EventLoop::<Install>::with_user_event()
+    if let Err(e) = EventLoop::<UserEvent>::with_user_event()
         .build()
         .and_then(|ev| {
             let mut app = App {
+                panel: None,
+                sender: None,
+                progress: Arc::default(),
+                context: None,
                 proxy: ev.create_proxy(),
                 window: None,
                 view: None,

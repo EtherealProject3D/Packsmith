@@ -1,6 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const paths={
+ pop:'M13 4h7v7 M20 4L10 14 M10 5H4v15h15v-6',
+ dock:'M3 4h18v16H3z M15 4v16 M6 12h6 M9 9l3 3-3 3',
+ pin:'M14 3l7 7-3 1-4 5 1 3-10-10 3 1 5-4z M9 15l-6 6',
  screen:'M2 4h20v14H2z M8 21h8 M12 18v3',
  tools:'M3 3l4 1 12 12-3 3L4 7z M13 20l7-7 M16 16l5 5 M3 21l6-6 M14 8l5-5 M14 3q6 0 7 7',
  update:'M20 10A8 8 0 0 0 6 6L3 9M3 4V9H8M4 14A8 8 0 0 0 18 18L21 15M21 20V15H16',
@@ -118,7 +121,7 @@ function renderProjects(){
 }
 function clearProject(){
  dismissMenu();$('toast').hidden=true;
- pack=null;active=null;items=[];lib.clear();selection.clear();modelCache.clear();previewId++;
+ pack=null;sendSelection();active=null;items=[];lib.clear();selection.clear();modelCache.clear();previewId++;
  clearInterval(frameTimer);epoch++;document.body.classList.remove('expanded');document.body.classList.add('noProject');
  $('welcome').hidden=false;$('grid').replaceChildren();$('art').replaceChildren();$('info').replaceChildren();
  $('footerMsg').textContent='No open projects';$('saved').textContent='';renderProjects();
@@ -164,6 +167,7 @@ $('projects').onclick=e=>{
  projectAction([...workspaces.keys()][+row.dataset.idx],!!e.target.closest('.closeTab'));
 };
 $('projects').onwheel=e=>{e.preventDefault();$('projects').scrollLeft+=e.deltaY};
+$('pop').onclick=()=>panelMessage(popped?'dock':'pop');
 $('addTab').onclick=$('welcomeOpen').onclick=openPack;
 function modelDetails(t){
  const refs=Object.entries(t.refs);
@@ -369,7 +373,7 @@ $('grid').ondragstart=e=>{
  rpc('beginDrag',{keys,token});
 };
 function copyTarget(e){
- if(!pack||busy||modal.open)return null;
+ if(viewer||!pack||busy||modal.open)return null;
  return e.target.closest?.('.projectTab')||(e.target.closest?.('.card')?dropCard(e):e.target.closest?.('#viewport'));
 }
 async function copyTextures(token,to,key){
@@ -424,7 +428,7 @@ function highlightDrop(card){
  card?.classList.add('dropTarget');
 }
 function dropCard(e){
- if(busy||modal.open||!pack)return null;
+ if(viewer||busy||modal.open||!pack)return null;
  const card=e.target.closest?.('#grid .card');
  const t=card&&items[+card.dataset.index];
  return t&&!t.missingSource?card:null;
@@ -626,6 +630,7 @@ $('grid').oncontextmenu=e=>{
  textureMenu(card,items[i],{x:e.clientX,y:e.clientY});
 };
 document.onkeydown=e=>{
+ if(viewer)return;
  if(e.key==='Escape')resetTabDrag();
  if(!modal.open&&e.ctrlKey&&e.key.toLowerCase()==='n'){e.preventDefault();$('newWindow').click();return}
  if(!menu.hidden){
@@ -662,6 +667,7 @@ $('expand').onclick=expand;
  document.addEventListener('fullscreenchange',()=>{if(mode!=='Game')preview()});
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b&&active){mode=b.dataset.mode;zoom=1;preview()}};
 function preview(){
+ sendSelection();
  gameResize?.disconnect();$('stage').querySelector('.gameWorld')?.remove();
  $('gameMode').hidden=!layoutFor(active);
  if(mode==='Game'&&$('gameMode').hidden)mode='2D';
@@ -674,6 +680,13 @@ function preview(){
  if(t.missingSource&&!multi){
   $('art').textContent='Source unavailable';
   $('info').innerHTML='<h2>'+esc(t.name)+'</h2><div class="path">'+esc(t.k)+'</div>'+modelDetails(t);
+  return;
+ }
+ if(viewer){
+  const src=new Image();src.draggable=false;
+  src.onload=()=>{if(id!==previewId)return;if(mode==='Game')inGame(t,src,id);else render(t,src,id)};
+  src.onerror=()=>{if(id===previewId)$('art').textContent='PNG unavailable'};
+  src.src=url(t,!t.included&&t.library?'reference':compare&&mode!=='Game'?'original':'img');
   return;
  }
  const pending=[...selection].filter(x=>x.included&&!x.done);
@@ -727,6 +740,7 @@ function preview(){
   const factor=compare||fromSource?1:t.scale||1;
   dimensions=[img.naturalWidth*factor,img.naturalHeight*factor];
   if(!multi)$('dims').textContent=dimensions.join(' × ')+' px';output();
+  if(popped)return;
   if(mode==='Game')inGame(t,img,id);
   else render(t,img,id);
  };
@@ -831,7 +845,7 @@ async function model(t,img,id){
     const [ns,name]=ref.includes(':')?ref.split(':'):['minecraft',ref];
     const key='assets/'+ns+'/models/'+name+'.json';
     if(!modelCache.has(epoch+key)){
-     const loaded=await rpc('model',{key});
+     const loaded=await rpc(viewer?'viewerModel':'model',{key});
      if(id!==previewId)return;
      modelCache.set(epoch+key,loaded);
     }
@@ -1325,6 +1339,8 @@ $('export').onclick=()=>{
   }finally{if($('saveZip')){$('saveZip').disabled=false;$('saveZip').textContent='Save ZIP'}}
  };
 };
+if(viewer)startPanel();
+else {
 setInterval(async()=>{
  if(busy||modal.open||!pack)return;
  const current=pack;
@@ -1346,3 +1362,4 @@ wait('Reading Minecraft textures…',async()=>{
  if(r.pack)load(r.pack);else clearProject();
  if(r.error)toast(r.error);
 });
+}

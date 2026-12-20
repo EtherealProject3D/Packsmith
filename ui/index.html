@@ -59,7 +59,9 @@
   <div id="viewport" tabindex="0"><div id="grid"></div></div>
  </section>
  <aside>
-  <div class="row"><h2>Preview</h2><div class="space"></div><button id="fullscreen" title="Fullscreen preview" class="bare square"><i data-i="screen"></i></button><button class="square bare" id="expand" title="Expand preview"><i data-i="expand"></i></button></div>
+  <div class="row"><h2 id="previewHeading">Preview</h2><span id="viewerName" class="cut"></span><div class="space"></div>
+  <button class="bare" id="pin"></button><button class="bare" id="dock" title="Dock preview"><i data-i="dock"></i>Dock</button>
+  <button class="bare" id="pop" title="Pop out preview"><i data-i="pop"></i></button><button id="fullscreen" title="Fullscreen preview" class="bare square"><i data-i="screen"></i></button><button class="square bare" id="expand" title="Expand preview"><i data-i="expand"></i></button></div>
   <div id="modes" class="modes"><button data-mode="2D" class="active"><i data-i="image"></i>2D</button><button data-mode="3D"><i data-i="cube"></i>3D</button><button data-mode="Tile"><i data-i="grid"></i>Tiling</button><button id="gameMode" data-mode="Game" hidden>In-Game</button></div>
   <div id="stage"><div id="art"></div></div>
   <div id="previewTools" class="row"></div>
@@ -78,5 +80,6 @@
 <script src="/categories.js"></script>
 <script src="/templates.js"></script>
 <script src="/game.js"></script>
+<script src="/panel.js"></script>
 <script src="/app.js"></script>
 </body></html>

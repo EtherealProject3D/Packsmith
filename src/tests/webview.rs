@@ -61,7 +61,9 @@ fn webview_smoke() -> Result<()> {
         )?;
     }
     drop(studio);
-    let mut ev = EventLoop::builder().with_any_thread(true).build()?;
+    let mut ev = EventLoop::<UserEvent>::with_user_event()
+        .with_any_thread(true)
+        .build()?;
     let window = ev.create_window(
         Window::default_attributes()
             .with_visible(false)
@@ -121,6 +123,7 @@ fn webview_smoke() -> Result<()> {
         }
         drop(view);
     }
+    linked_preview(&mut ev, &root, temp.path())?;
     assert_eq!(fs::read(&mod_jar)?, original);
     assert_eq!(fs::read(resources.join(MOD))?, png);
     assert_eq!(
@@ -140,5 +143,65 @@ fn webview_smoke() -> Result<()> {
             .join("minecraft/textures/item/sample_0.png")
             .exists()
     );
+    Ok(())
+}
+#[allow(deprecated)]
+fn linked_preview(ev: &mut EventLoop<UserEvent>, root: &Path, dir: &Path) -> Result<()> {
+    let mut studio = Studio::new(root.into());
+    let (tx, rx) = mpsc::channel::<(Request<Vec<u8>>, wry::RequestAsyncResponder)>();
+    let mut host = App {
+        proxy: ev.create_proxy(),
+        window: None,
+        view: None,
+        panel: None,
+        sender: Some(tx),
+        progress: Arc::default(),
+        context: Some(WebContext::new(Some(dir.join("viewer-profile")))),
+    };
+    let window = ev.create_window(
+        Window::default_attributes()
+            .with_visible(false)
+            .with_inner_size(LogicalSize::new(1200, 780)),
+    )?;
+    std::thread::spawn(move || {
+        for (req, reply) in rx {
+            let script = req.uri().path() == "/app.js";
+            let (status, mime, mut bytes) = match studio.route(req) {
+                Ok((mime, b)) => (200, mime, b),
+                Err(e) => (400, "text/plain", e.to_string().into_bytes()),
+            };
+            if script {
+                bytes.extend_from_slice(include_bytes!("panel.js"));
+            }
+            reply.respond(
+                Response::builder()
+                    .status(status)
+                    .header("Content-Type", mime)
+                    .header("Cache-Control", "no-store")
+                    .body(bytes)
+                    .unwrap(),
+            );
+        }
+    });
+    host.view = Some(host.browser(&window, false)?);
+    host.window = Some(window);
+    let start = Instant::now();
+    let mut finished = None;
+    while finished.is_none() {
+        ev.pump_events(Some(Duration::from_millis(16)), |event, el| {
+            if let winit::event::Event::UserEvent(UserEvent::Panel(from, body)) = event {
+                if let Some(result) = body.strip_prefix("result ") {
+                    finished = Some(result.to_string());
+                    return;
+                }
+                host.message(el, from, &body).unwrap();
+            }
+        });
+        ensure!(
+            start.elapsed() < Duration::from_secs(32),
+            "Detached preview timed out"
+        );
+    }
+    assert_eq!(finished.unwrap(), "ok");
     Ok(())
 }

@@ -350,3 +350,22 @@ aside:fullscreen>.row:first-child,aside:fullscreen #stage{width:100%}
 aside:fullscreen #stage{flex:1}
 aside:fullscreen .modes{width:340px}
 aside:fullscreen #expand{display:none}
+#pop,#pin,#dock{min-height:30px;padding:0 9px;flex:none;font-size:13px}
+#pin.active{color:var(--accent);background:var(--tint)}
+body:not(.viewer) :is(#viewerName,#pin,#dock),.viewer :is(header,footer,nav,#browser,#info,#expand,#pop,#previewHeading,#welcome),aside:fullscreen #pop{display:none}
+body.viewer{display:block;min-width:0}
+.viewer main{height:100vh}
+.viewer aside{padding:12px 16px;border:0}
+.viewer #stage{min-height:110px}
+.viewer #viewerName{min-width:0;flex:1 1 auto;font-weight:600}
+.viewer #viewerName+.space{display:none}
+.viewer #previewTools{justify-content:center}
+.viewer .modes{width:min(440px,100%)}
+.popped main{grid-template-columns:minmax(0,1fr) 275px}
+.popped aside{padding:13px}
+.popped :is(#modes,#stage,#previewTools,#fullscreen,#expand){display:none}
+.popped #info{padding-top:0}
+.popped #previewHeading{font-size:0}
+.popped #previewHeading:after{content:'Texture';font-size:17px}
+.popped #pop{color:var(--accent)}
+.popped #info .row{flex-wrap:wrap}
